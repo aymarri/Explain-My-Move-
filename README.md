@@ -1,362 +1,259 @@
 # ♟️ Explain My Move
 
-> A chess analysis tool that explains every move in plain English — powered by Stockfish 16, built with Python and Tkinter.
+**A desktop chess analyser that tells you *why* a move is good or bad, in plain English.**
 
-**OCR A-Level Computer Science NEA · Component 03/04 · Author: Ammar · v1.3.1**
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square&logo=python&logoColor=white)
+![Engine](https://img.shields.io/badge/Engine-Stockfish%2016-green?style=flat-square)
+![GUI](https://img.shields.io/badge/GUI-Tkinter-orange?style=flat-square)
+![Platform](https://img.shields.io/badge/Build-Windows-lightgrey?style=flat-square)
+![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square)
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=flat-square&logo=python)
-![Stockfish](https://img.shields.io/badge/Engine-Stockfish%2016-green?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey?style=flat-square)
-![License](https://img.shields.io/badge/License-NEA%20Project-orange?style=flat-square)
+Chess engines are great at finding the best move and terrible at explaining it. A score of `+0.42` means little to someone still learning. Explain My Move takes Stockfish's analysis, checks each move against 18 chess rules (forks, pins, skewers, development and more), and turns the result into a short explanation:
 
----
-
-## 📋 Table of Contents
-
-- [Overview](#-overview)
-- [Quick Start](#-quick-start)
-- [Building the .exe](#%EF%B8%8F-building-the-exe)
-- [Using the Application](#-using-the-application)
-  - [Analyse a Position (FEN mode)](#analyse-a-position-fen-mode)
-  - [PGN Game Review](#pgn-game-review)
-- [Move Classifications](#-move-classifications)
-- [Explanation Rules](#-explanation-rules)
-- [Modes & Settings](#%EF%B8%8F-modes--settings)
-- [Exporting](#-exporting)
-- [File Structure](#-file-structure)
-- [Running Tests](#-running-tests)
-- [Troubleshooting](#-troubleshooting)
-
----
-
-## 🔍 Overview
-
-**Explain My Move** is a desktop chess analysis application that combines Stockfish 16 with a custom 18-rule natural language engine to explain *why* a move is good or bad — in plain English, pitched at the player's level.
-
-Instead of showing raw centipawn numbers, it translates engine output into human-readable concepts:
-
-> *"This move creates a fork, attacking the queen and rook simultaneously."*
->
-> *"This captures a completely undefended piece."*
->
-> *"This move develops a minor piece towards the centre."*
-
-### ✨ Features at a Glance
-
-| | Feature | Description |
+| Move | Beginner mode | Intermediate mode |
 |---|---|---|
-| ♟️ | **FEN Analysis** | Paste any FEN string to analyse a position — get the top 3 engine moves explained |
-| 📋 | **PGN Game Review** | Review every move in a complete game, chess.com-style |
-| 🧠 | **18 Explanation Rules** | Checks, forks, pins, skewers, discovered attacks, outposts, batteries, and more |
-| 🏷️ | **Move Classifications** | Every move graded: Brilliant / Best / Good / Inaccuracy / Mistake / Blunder |
-| 📤 | **Annotated PGN Export** | Export games with embedded comments and NAG symbols (`!!`, `?`, `??`) |
-| 🎓 | **Two Skill Modes** | Beginner (plain English) vs. Intermediate (centipawn detail) |
-| 🌙 | **Dark & Light Themes** | Full re-theme via View → Dark Mode (`Ctrl+D`) |
-| 📊 | **JSON Output Panel** | Structured analysis data, collapsible and copyable |
-| 📦 | **Portable .exe** | Single executable — Stockfish bundled, nothing to install on the target machine |
+| `e4` | Roughly equal. *"This move controls the centre of the board."* | +0.42. *"This move occupies a central square (d4/e4/d5/e5), increasing positional control."* |
 
----
+Built by Ammar as an OCR A-Level Computer Science NEA project (Component 03/04).
 
-## ⚡ Quick Start
+## Contents
 
-> **Already have `ExplainMyMove.exe`?** Just double-click it — Stockfish is bundled inside. Skip everything below.
+- [Features](#features)
+- [Getting started](#getting-started)
+- [Using the app](#using-the-app)
+- [How it works](#how-it-works)
+- [Configuration](#configuration)
+- [Project structure](#project-structure)
+- [Tests](#tests)
+- [Known limitations](#known-limitations)
+- [Troubleshooting](#troubleshooting)
+- [License and credits](#license-and-credits)
 
-To build the exe yourself, you need:
+## Features
 
-1. **Python 3.10+** from [python.org](https://www.python.org/downloads/) *(tick "Add to PATH" during install)*
-2. **python-chess and PyInstaller:**
-   ```bat
-   pip install python-chess pyinstaller
-   ```
-3. **Stockfish** from [stockfishchess.org/download](https://stockfishchess.org/download/), placed at:
-   ```
-   stockfish\stockfish-windows-x86-64-avx2.exe
-   ```
-4. **Build, then run:**
-   ```bat
-   build_exe.bat
-   dist\ExplainMyMove.exe
-   ```
+- **Position analysis:** paste a FEN and get the top three moves, each with its own explanation.
+- **Game review:** paste a PGN and step through the game, with every move graded and the engine's choice shown for the weak ones.
+- **Two explanation levels:** Beginner avoids jargon and numbers, Intermediate adds chess terms and pawn scores.
+- **Visual board:** highlighted moves, an evaluation bar, board flip, fullscreen, and dark and light themes.
+- **Export:** copy the position as FEN, the moves as PGN, or the analysis as JSON.
+- **Works without the engine:** if Stockfish is missing or fails, a simple material count takes over so the app keeps running.
+- **Portable build:** one script packages everything, Stockfish included, into a single Windows `.exe`.
 
-> ⚠️ **Do not run `explain_my_move.py` directly.** The application must be compiled first using `build_exe.bat` — Stockfish is resolved at runtime from inside the bundled executable. Always launch `dist\ExplainMyMove.exe`.
+## Getting started
 
----
+You need [Python 3.10+](https://www.python.org/downloads/) and [Stockfish](https://stockfishchess.org/download/). Stockfish is not included in this repository. The project targets Stockfish 16.
 
-## 🛠️ Building the .exe
+### 1. Get the code
 
-`build_exe.bat` uses PyInstaller to bundle Python, python-chess, and Stockfish into a single self-contained `ExplainMyMove.exe`.
-
-### Prerequisites
-
-```bat
-pip install pyinstaller python-chess
+```bash
+git clone https://github.com/aymarri/Explain-My-Move-.git
+cd Explain-My-Move-
+pip install python-chess
 ```
 
-Ensure all 7 source files are in the same folder as `build_exe.bat`, and that Stockfish is at `stockfish\stockfish-windows-x86-64-avx2.exe`.
+### 2. Add Stockfish
 
-### Run the Build
+Create a `stockfish` folder inside the project and put the engine there with exactly this name:
+
+```text
+stockfish\stockfish-windows-x86-64-avx2.exe
+```
+
+### 3. Choose how to run it
+
+#### Option A: build the Windows app
 
 ```bat
+pip install pyinstaller
 build_exe.bat
 ```
 
-✅ Output: `dist\ExplainMyMove.exe`
+The result is `dist\ExplainMyMove.exe`. It runs on other 64-bit Windows PCs without installing Python or Stockfish.
 
-Copy this single file to any Windows machine and run it. No Python, no Stockfish, no extra files required.
+#### Option B: run from source
 
-### What the script does
+Open `engine_config.py` and set `_DEV_STOCKFISH_PATH` to the full path of your Stockfish file:
 
-1. Verifies Python, PyInstaller, and python-chess are installed
-2. Checks all 7 required `.py` source files are present
-3. Runs PyInstaller with `--onefile --windowed`, bundling Stockfish via `--add-data`
-4. Outputs `dist\ExplainMyMove.exe` — fully portable
-
-> 📝 `test_suite.py` is intentionally **excluded** from the exe. Run it separately from your dev environment.
-
-### System Requirements
-
-| Component | Minimum | Recommended |
-|---|---|---|
-| OS | Windows 10 64-bit | Windows 11 |
-| Python | 3.10 | 3.12 |
-| RAM | 4 GB | 8 GB |
-| CPU | AVX2 support | Any modern Intel/AMD (2013+) |
-
-> ⚠️ **AVX2 note:** The bundled Stockfish binary requires AVX2 CPU support. If you get an "illegal instruction" crash, download the legacy Stockfish build from [stockfishchess.org](https://stockfishchess.org/download/) instead.
-
----
-
-## 🖥️ Using the Application
-
-### Interface Layout
-
-The window is split into two columns:
-
-- **Left — Chess Board:** Interactive 480×480 px board with rank/file labels and a live evaluation bar on the left edge
-- **Right — Analysis Panel:** Format selector (FEN / PGN radio buttons), input box, the **▶ Analyse Position** button, ranked move buttons (Top 1/2/3), explanation card, and a collapsible JSON output panel
-
-Below the board sit three persistent buttons: **Flip Board**, **Copy FEN**, and **Export PGN**. During an active game review, **← Prev** and **→ Next** navigation buttons also appear here (or use the left/right arrow keys).
-
-### Menu Bar
-
-| Menu | Item | Shortcut | Action |
-|---|---|---|---|
-| **File** | Copy FEN | — | Copy the current board position as a FEN string |
-| **File** | Export PGN | — | Copy the annotated PGN to clipboard |
-| **File** | Copy JSON | — | Copy the last analysis result as JSON |
-| **File** | Exit | — | Close the application |
-| **View** | Fullscreen | `F11` | Toggle fullscreen |
-| **View** | Flip Board | `Ctrl+F` | Rotate the board 180° |
-| **View** | Dark Mode | `Ctrl+D` | Switch between dark navy and light themes |
-| **Help** | About | — | Show project info and version |
-
----
-
-### Analyse a Position (FEN mode)
-
-1. **Select FEN** using the radio buttons at the top of the input card *(FEN is selected by default)*
-
-2. **Paste a FEN string** into the input box, or leave it blank to use the starting position:
-   ```
-   rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
-   ```
-
-3. **Click ▶ Analyse Position** (or press `Enter`) — Stockfish analyses the position and returns the top 3 candidate moves
-
-4. **Click a ranked move button** (Top 1 / Top 2 / Top 3) to view its explanation. The board highlights the move: 🟡 yellow = source square, 🟢 green = destination
-
-5. **Read the explanation card** — shows the move in algebraic notation, the evaluation score (e.g. `+0.45`), and a plain-English explanation. In Intermediate mode, the specific tactical rules that fired are also shown.
-
-> 💡 The evaluation bar on the left edge of the board updates after each analysis. White advantage fills from the bottom; Black advantage fills from the top.
-
----
-
-### PGN Game Review
-
-1. **Select PGN** using the radio buttons at the top of the input card
-
-2. **Paste a full PGN** into the input box. You can get PGNs from:
-   - **Lichess:** Game page → Share & export → Download PGN
-   - **Chess.com:** Analysis → Export PGN
-
-3. **Click ▶ Analyse Position** — the engine analyses every move in a background thread. For a ~40-move game at depth 12, expect 20–60 seconds.
-
-4. **Navigate with ← Prev / → Next** (or the left/right arrow keys) — step through every move. The board and explanation card update for each one.
-
-5. **Read per-move detail** — each move shows:
-   - Classification badge (e.g. `??` Blunder, `?!` Inaccuracy)
-   - Centipawn loss *(Intermediate mode only)*
-   - Plain-English explanation of the move played
-   - For bad moves: what the engine recommends instead and why
-
-6. **Export** via **File → Export PGN** to copy the annotated PGN to your clipboard — it loads correctly in Lichess, Chess.com, ChessBase, and Arena.
-
-> 💡 Bad-move analysis is fully integrated into the game review. Every move that exceeds the centipawn threshold automatically receives an explanation of what went wrong — no separate step needed.
-
----
-
-## 🏷️ Move Classifications
-
-Every move is compared against Stockfish's best move. The centipawn loss determines the grade:
-
-| Symbol | Grade | Centipawn Loss | Meaning |
-|---|---|---|---|
-| `!!` | **Brilliant** | 0 cp · sacrifice | A rare, exceptional move |
-| `★` | **Best** | 0 – 10 cp | Engine's top choice |
-| `✓` | **Good** | 10 – 25 cp | A solid, near-optimal move |
-| `?!` | **Inaccuracy** | 25 – 100 cp | Slightly inferior |
-| `?` | **Mistake** | 100 – 300 cp | A significant error |
-| `??` | **Blunder** | > 300 cp | A severe, game-changing error |
-
-> **cp = centipawns.** 100 cp ≈ 1 pawn of advantage. A blunder (> 300 cp) means the move played was roughly 3+ pawns worse than the best available.
-
----
-
-## 🧠 Explanation Rules
-
-The `ExplanationEngine` checks up to 18 rules in priority order to generate a plain-English reason for each move:
-
-| # | Rule | What it detects |
-|---|---|---|
-| 1 | `check` | Move puts the opponent in check |
-| 2 | `checkmate_threat` | Creates a forced mate threat |
-| 3 | `hanging_capture` | Captures a completely undefended piece |
-| 4 | `fork` | Piece simultaneously attacks two or more opponent pieces |
-| 5 | `discovered_attack` | Moving a piece reveals a hidden attack by a friendly slider |
-| 6 | `pin` | Attacks a piece that cannot safely move |
-| 7 | `skewer` | Attacks a high-value piece with a lesser piece hiding behind it |
-| 8 | `pawn_promotion` | Pawn advances to the 7th rank (one step from queening) |
-| 9 | `captures_material` | Captures any opponent piece |
-| 10 | `piece_development` | Develops a knight or bishop from its starting square |
-| 11 | `centre_control` | Pawn or piece moves to or attacks a central square (d4/e4/d5/e5) |
-| 12 | `king_safety` | Castles kingside or queenside |
-| 13 | `open_file_rook` | Rook moves to a file with no pawns |
-| 14 | `passed_pawn` | Creates or advances a passed pawn |
-| 15 | `knight_outpost` | Knight reaches an advanced square unreachable by opponent pawns |
-| 16 | `battery_formation` | Two heavy pieces align on the same file or rank |
-| 17 | `trades_equal` | Makes an equal material exchange |
-| 18 | `general_best` | Fallback: engine's top choice with no specific tactical reason found |
-
----
-
-## ⚙️ Modes & Settings
-
-### Skill Modes
-
-Select your mode using the radio buttons in the right panel of the application:
-
-| Mode | Explanation Style | Word Limit |
-|---|---|---|
-| 🟢 **Beginner** | Plain English, no centipawn values or jargon | 30 words |
-| 🔵 **Intermediate** | Includes cp loss, classification label, and all matching rule names | 40 words |
-
-### Engine Depth
-
-A depth slider sits directly in the right panel beneath the mode selector — drag it to adjust Stockfish's search depth on the fly (range: 1–20, default: 12).
-
-> 💡 **For quick examiner testing:** set the depth slider to **8** for fast results with no meaningful loss in explanation quality.
-
-### Other Settings
-
-These are configured in `engine_config.py` — there is no in-app settings window:
-
-| Setting | Default | Range | Effect |
-|---|---|---|---|
-| Analysis Timeout | 10 s | 1 – 30 s | Max wait before fallback heuristic kicks in |
-| Multi-PV Count | 3 | 1 – 5 | Number of ranked alternative moves shown |
-| Bad Move Threshold | 100 cp | 50 – 500 cp | cp drop that triggers a bad-move explanation |
-
----
-
-## 📤 Exporting
-
-### Annotated PGN
-
-After a PGN Game Review, use **File → Export PGN**. The PGN is copied to your clipboard and contains:
-
-- Standard PGN headers (`Event`, `White`, `Black`, `Date`, `Annotator`)
-- NAG symbols after each move: `$1` !, `$2` ?, `$4` ??, `$6` ?!
-- Text comments in curly braces `{ … }` with plain-English explanations
-- Centipawn loss figures *(Intermediate mode only)*
-
-NAG symbols follow [PGN standard §8.2.4](https://www.chessclub.com/help/PGN-spec) and are recognised by Lichess, Chess.com, ChessBase, and Arena.
-
-### Copy FEN
-
-Click **Copy FEN** below the board (or **File → Copy FEN**) to copy the current board position as a FEN string — paste it into any other chess tool to continue analysis there.
-
-### JSON Output
-
-Click **▶ JSON OUTPUT** to expand the collapsible panel on the right. The full analysis result is displayed and can be copied via the **Copy** button or **File → Copy JSON**. Schema fields:
-
-```
-best_move_uci    best_move_san    score_centipawns    score_display
-explanation      mode             depth_used          timeout_flag
-analysis_time_ms ranked_moves     word_count          schema_valid
+```python
+_DEV_STOCKFISH_PATH = r"C:\path\to\stockfish-windows-x86-64-avx2.exe"
 ```
 
----
+Then start the app:
 
-## 📁 File Structure
-
-```
-explain-my-move/
-│
-├── explain_my_move.py      # 🖥️  GUI layer — board rendering, input, event handling, review nav
-├── engine_interface.py     # ⚙️  ChessEngineInterface, MoveEvaluator, BadMoveAnalyser
-├── explanation_engine.py   # 🧠  Rule + ExplanationEngine — 18 natural language rules (v1.4)
-├── engine_config.py        # 🔧  ConfigManager, get_stockfish_path()
-├── output_formatter.py     # 📝  OutputFormatter — text, JSON, and PGN formatting
-├── game_statistics.py      # 📊  StatisticsCalculator — accuracy, blunder/mistake rates
-├── pgn_annotator.py        # 📋  PGNAnnotator — annotated PGN with NAG symbols
-│
-├── test_suite.py           # 🧪  Formal test runner T01–T42 (dev only — not in .exe)
-├── build_exe.bat           # 📦  PyInstaller build script → dist\ExplainMyMove.exe
-├── total_lines.py          # 🔢  Dev utility: counts lines of code (requires rich)
-│
-└── stockfish\
-    └── stockfish-windows-x86-64-avx2.exe   # ⚠️  Not in repo — download separately
+```bash
+python explain_my_move.py
 ```
 
----
+> [!IMPORTANT]
+> Without a valid path the app still opens, but it silently uses the basic material count instead of Stockfish. See [Troubleshooting](#troubleshooting) for how to check.
 
-## 🧪 Running Tests
+On Linux, running from source also works. Install Tkinter (`python3-tk` on Debian and Ubuntu) and point the path at your own Stockfish binary.
 
-> `test_suite.py` is a **development-only** tool — it is not included in the compiled `.exe`. Tests T40–T42 require Stockfish to be configured in `engine_config.py`.
+## Using the app
+
+### Analyse a position
+
+1. Keep the format set to **FEN**.
+2. Paste a FEN, or leave the box empty for the starting position.
+3. Click **Analyse Position** or press `Enter`.
+4. Click any of the three ranked moves to see it on the board with its explanation.
+
+A position to try, with White to move:
+
+```text
+r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4
+```
+
+### Review a game
+
+1. Pick **Beginner** or **Intermediate** first. The wording is fixed when the review runs.
+2. Set the format to **PGN** and paste a full game from Lichess, Chess.com or elsewhere.
+3. Click **Analyse Position** and wait. Every move needs two engine searches, so a full game can take a while. Lowering the depth speeds it up.
+4. Step through with **Prev** and **Next**, the arrow keys, or by clicking a move in the list.
+
+The board shows the position *before* each move, with the move highlighted. Only the main line is reviewed, so side variations are skipped.
+
+### Move grades
+
+Grades in a game review depend on how much worse the move is than the engine's best. 100 centipawns (cp) is worth about one pawn.
+
+| Symbol | Grade | Loss |
+|:---:|---|---|
+| ✓ | OK | under 100 cp |
+| ?! | Inaccuracy | 100 to 199 cp |
+| ? | Mistake | 200 to 399 cp |
+| ?? | Blunder | 400 cp or more |
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `Enter` | Analyse |
+| `←` / `→` | Previous or next move in a review |
+| `Ctrl+F` | Flip the board |
+| `Ctrl+D` | Switch between dark and light |
+| `F11` / `Esc` | Enter or leave fullscreen |
+
+### Export
+
+| Option | What you get |
+|---|---|
+| **Copy FEN** | The position on the board |
+| **Export PGN** | The moves leading to the position on the board, without comments |
+| **Copy JSON** | The last position analysis: best move, score, explanation, ranked moves and timing |
+
+All three copy to the clipboard.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[FEN or PGN] --> B[Stockfish]
+    B --> C[Rank or grade moves]
+    C --> D[Explanation rules]
+    D --> E[Board, explanation card, JSON]
+```
+
+Stockfish decides **which** moves are best. The explanation engine then decides **why**, by testing the move against 18 rules in priority order and combining the top two that match. If none match, it falls back to a general message.
+
+<details>
+<summary><strong>All 18 explanation rules, in priority order</strong></summary>
+
+| # | Rule ID | Triggers when the move |
+|:---:|---|---|
+| 1 | `promotion` | Promotes a pawn |
+| 2 | `mate_threat` | Gives checkmate, or a check with two or fewer legal replies |
+| 3 | `fork` | Attacks two or more pieces at once |
+| 4 | `discovered_attack` | Uncovers an attack from a bishop, rook or queen |
+| 5 | `pin` | Pins a piece to its king |
+| 6 | `skewer` | Attacks a valuable piece with a lesser one behind it |
+| 7 | `hanging_capture` | Captures an undefended piece |
+| 8 | `check` | Gives check |
+| 9 | `capture` | Captures anything else |
+| 10 | `castling` | Castles |
+| 11 | `central_control` | Lands on d4, e4, d5 or e5 |
+| 12 | `development` | Brings a knight or bishop off the back rank |
+| 13 | `open_file` | Puts a rook on a file with no pawns |
+| 14 | `semi_open_file` | Puts a rook on a file with only enemy pawns |
+| 15 | `knight_outpost` | Puts a knight on an advanced square guarded by a pawn |
+| 16 | `passed_pawn` | Advances a passed pawn |
+| 17 | `battery` | Lines up two rooks or queens |
+| 18 | `back_rank` | Brings a rook or queen to the 7th rank (2nd for Black) |
+
+</details>
+
+For weak moves in a review, a separate check looks for the cause, such as a piece left undefended, a missed free capture, or a missed fork.
+
+## Configuration
+
+Mode and depth can be changed in the app. The other defaults are set in `load_config()` in `engine_config.py`. Changes made in the app are not saved between sessions.
+
+| Setting | Default | Allowed | Purpose |
+|---|:---:|:---:|---|
+| `engine_depth` | 12 | 1 to 20 | How far ahead Stockfish searches |
+| `timeout` | 10 s | 1 to 30 s | Time limit for each search |
+| `multipv_count` | 3 | 1 to 3 | How many ranked moves to show |
+| `bad_move_threshold` | 100 cp | 50 to 500 cp | Loss at which a move stops being OK |
+
+The validator accepts a `multipv_count` of 4 or 5, but the interface only supports 3 and will not start with more.
+
+## Project structure
+
+| File | Role |
+|---|---|
+| `explain_my_move.py` | Tkinter interface and entry point |
+| `engine_interface.py` | Stockfish communication, move ranking, bad move analysis |
+| `explanation_engine.py` | The 18 rules and explanation text |
+| `engine_config.py` | Settings, validation and Stockfish path |
+| `output_formatter.py` | Score, JSON, PGN and FEN output |
+| `game_statistics.py` | Accuracy and game summary (not yet connected to the interface) |
+| `pgn_annotator.py` | PGN with comments and symbols (not yet connected to the interface) |
+| `test_suite.py` | Test runner, T01 to T42 |
+| `build_exe.bat`, `ExplainMyMove.spec` | Windows packaging |
+| `total_lines.py` | Line counter for development (needs `pip install rich`) |
+
+## Tests
 
 ```bash
 python test_suite.py
 ```
 
-### Test Categories
+Stockfish is not needed. The report is printed and also saved to `test_results.txt`.
 
-| Range | Category | What is tested |
-|---|---|---|
-| T01 – T08 | `ConfigManager` | Defaults, validation, boundary conditions, atomic updates |
-| T09 – T16 | `ExplanationEngine` | All 18 rules, word limits, mode switching, priority order |
-| T17 – T22 | `OutputFormatter` (text) | Score formatting, SAN notation, beginner/intermediate output |
-| T23 – T25 | `OutputFormatter` (JSON) | Schema validity, required fields, type checking |
-| T26 – T32 | `MoveEvaluator` | Move ranking, multi-PV, timeout fallback, FEN parsing |
-| T33 – T39 | `BadMoveAnalyser` | Threshold detection, explanation generation, best-move suggestion |
-| T40 – T42 | Integration | End-to-end: FEN → engine → explanation → JSON |
-
-Expected output: `42 / 42 passed`
-
----
-
-## 🔧 Troubleshooting
-
-| ❌ Problem | ✅ Fix |
+| Tests | Area |
 |---|---|
-| `Python not found on PATH` | Reinstall Python and tick "Add to PATH", or add manually via System Environment Variables |
-| `PyInstaller not installed` | `pip install pyinstaller` |
-| `python-chess not installed` | `pip install python-chess` |
-| Stockfish not found at build time | Ensure `stockfish\stockfish-windows-x86-64-avx2.exe` exists before running `build_exe.bat` |
-| `Illegal instruction` crash on launch | Your CPU may not support AVX2 — download the legacy Stockfish build from stockfishchess.org |
-| Antivirus blocking the build | Temporarily disable real-time protection; add the project folder to AV exclusions |
-| Exe crashes with no error message | Remove `--windowed` from `build_exe.bat` temporarily to reveal the error in the console |
-| Engine timing out on every move | Lower the depth slider inside the app, or reduce the timeout in `engine_config.py` |
+| T01 to T08 | Settings and validation |
+| T09 to T21 | Explanation rules, word limits and modes |
+| T22 to T27 | JSON, text and PGN output |
+| T28 to T33 | Score formatting |
+| T34 to T39 | Move grading boundaries |
+| T40 to T42 | Behaviour without Stockfish |
 
----
+**Current result: 41 of 42 pass.** T12 fails because its test position has the black king on the square where the pawn should promote, so the move is illegal. The fault is in the test position, not the promotion rule.
 
-*♟️ Explain My Move v1.3.1 · OCR A-Level Computer Science NEA · Author: Ammar*
+## Known limitations
+
+- **Moves around checkmate can be graded wrongly.** A move that delivers checkmate is shown as a blunder in a game review, and moves close to a forced mate can also be misjudged.
+- **Best moves are sometimes marked down.** The position is searched separately before and after each move, so the two scores can disagree even when you played the engine's choice.
+- **Rules spot patterns, not outcomes.** A "fork" may involve defended pieces, for example.
+- **Without Stockfish, Black's moves are ranked in the wrong order.** Treat fallback results as a rough guide only.
+- **Statistics and annotated PGN are not in the interface yet.** Both modules exist and can be used from Python.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Not sure Stockfish is being used | Analyse a position and open **JSON Output**. `"timeout_flag": true` means the fallback was used. |
+| Fallback used when running from source | Check `_DEV_STOCKFISH_PATH` in `engine_config.py`. |
+| Fallback used in the `.exe` | Your CPU may not support AVX2. Download a more compatible Stockfish build, save it under the same filename, and rebuild. |
+| Build script cannot find Stockfish | Check the folder and filename match [step 2](#2-add-stockfish) exactly. |
+| `No module named 'chess'` | Run `pip install python-chess`. |
+| `No module named 'tkinter'` | Reinstall Python with Tcl/Tk included, or install `python3-tk` on Linux. |
+| Analysis is slow | Lower the depth. 8 is a good choice for quick reviews. |
+| The `.exe` closes without an error | Remove `--windowed` from `build_exe.bat` and rebuild to see the message. |
+
+## License and credits
+
+Released under the [GNU General Public License v3.0](LICENSE).
+
+Built with [Stockfish](https://stockfishchess.org/), [python-chess](https://python-chess.readthedocs.io/) and [PyInstaller](https://pyinstaller.org/).
