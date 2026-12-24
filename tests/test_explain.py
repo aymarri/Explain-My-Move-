@@ -136,10 +136,30 @@ def test_both_levels_are_always_written():
 
 def test_the_fact_checker_catches_false_claims():
     board = chess.Board()
-    assert wrong_claims("Attacks the knight on g8.", [board]) == []
-    assert wrong_claims("Attacks the knight on g7.", [board]) == ["knight on g7"]
+    assert wrong_claims("Moves the knight on g8.", [board]) == []
+    assert wrong_claims("Moves the knight on g7.", [board]) == ["knight on g7"]
     assert wrong_claims("Prepares Nf3.", [board]) == []
-    assert wrong_claims("Prepares Nf4 and Qxd8+.", [board]) == ["Nf4", "Qxd8"]
+    assert wrong_claims("Prepares Nf4 and Qxd8+.", [board]) == ["Nf4", "Qxd8+"]
+
+
+@pytest.mark.parametrize(
+    "fen, true, false",
+    [
+        ("4k3/8/8/3p4/4B3/8/8/4K3 w - - 0 1", "Attacks the bishop on e4.", "Attacks the pawn on d6."),
+        ("4k3/8/2n5/1B6/8/8/8/4K3 w - - 0 1", "Pins the knight on c6: if it moves, the more "
+         "valuable king on e8 can be taken.", "Pins the king on e8: if it moves, the knight on c6"),
+        ("4k3/8/8/3P4/8/8/8/4K3 w - - 0 1", "a passed pawn on d5", "Takes the pawn on d5 for free. "
+         "Nothing was protecting it."),
+        ("4k3/2p5/8/3P4/8/8/8/R3K3 w - - 0 1", "Takes the open a-file", "a passed pawn on d5"),
+        ("6k1/8/8/8/4K3/2P5/2P5/8 w - - 0 1", "two pawns stuck on the c-file.",
+         "two pawns stuck on the c-file right in front of the king."),
+        ("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", "Threatens Ra8#.", "Threatens Ra7#."),
+    ],
+)  # fmt: skip
+def test_the_fact_checker_understands_how_pieces_relate(fen, true, false):
+    board = chess.Board(fen)
+    assert wrong_claims(true, [board]) == []
+    assert wrong_claims(false, [board]) != []
 
 
 @pytest.mark.parametrize("part", range(4))

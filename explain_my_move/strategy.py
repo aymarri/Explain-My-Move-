@@ -133,10 +133,13 @@ def _castles(before, after, move) -> Point | None:
     connected = len(home) == 2 and not chess.SquareSet.between(*home) & after.occupied
     extra = " and connects the rooks" if connected else ""
     wing = "kingside" if short else "queenside"
+    place = "tucks the king away behind its pawns"
+    if not _shelter_files(after, color):
+        place = "takes the king out of the middle"
     return Point(
         "castles",
         "Castles",
-        "Castles, which tucks the king away behind its pawns and brings a rook towards the middle.",
+        f"Castles, which {place} and brings a rook towards the middle.",
         f"Castles {wing}, moving the king to safety{extra}.",
         52,
         squares=(after.king(color),),
@@ -533,7 +536,7 @@ def _loosens_king(before, after, move) -> Point | None:
         "loosens_king",
         "Weakens the king",
         "Moves a pawn that was sheltering the king, which opens it up to attack.",
-        f"Loosens the pawn cover in front of the {piece_at(after, after.king(color))}.",
+        f"Loosens the pawn cover around the {piece_at(after, after.king(color))}.",
         34,
         BAD,
         squares=(move.from_square,),
@@ -682,7 +685,7 @@ def damage(board: chess.Board, line, victim: chess.Color, limit: int = 8) -> lis
     if pawn_event and broken:
         file = min(broken)
         letter = chess.FILE_NAMES[file]
-        near_king = abs(chess.square_file(king) - file) <= 2 and not is_endgame(view)
+        near_king = file in _shelter_files(view, victim) and not is_endgame(view)
         where = " right in front of the king" if near_king else ""
         points.append(
             Point(
@@ -710,6 +713,17 @@ def damage(board: chess.Board, line, victim: chess.Color, limit: int = 8) -> lis
                 )
                 break
     return points
+
+
+def _shelter_files(board: chess.Board, color: chess.Color) -> set[int]:
+    """Files where a pawn stands at most two ranks in front of the king, or next to that."""
+    king = board.king(color)
+    files = set()
+    for pawn in _pawns(board, color):
+        ahead = (chess.square_rank(pawn) - chess.square_rank(king)) * _forward(color)
+        if abs(chess.square_file(pawn) - chess.square_file(king)) <= 1 and 1 <= ahead <= 2:
+            files.add(chess.square_file(pawn))
+    return files
 
 
 def _doubled_files(board: chess.Board, color: chess.Color) -> set[int]:
