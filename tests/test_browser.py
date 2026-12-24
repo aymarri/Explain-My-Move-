@@ -249,6 +249,14 @@ def test_the_board_changing_during_a_drag_drops_the_piece(page):
     expect(page.locator(".move-card h2")).to_have_text("1.f3")
 
 
+def test_a_bare_position_offers_only_what_makes_sense_there(page):
+    page.goto("/#/position")
+    expect(page.locator(".board.can-move")).to_be_visible()
+    expect(page.get_by_role("button", name="Best moves")).to_be_visible()
+    expect(page.get_by_role("button", name="Next key moment")).to_be_hidden()
+    expect(page.get_by_role("button", name="Play the moves")).to_be_hidden()
+
+
 def test_setting_up_a_position(page):
     page.get_by_role("link", name="Set up a position").click()
     page.get_by_role("button", name="Empty board").click()
@@ -337,6 +345,16 @@ def test_settings_apply_at_once(page):
     expect(dialog.get_by_label("Your player names")).to_have_value("Ann, ann_plays")
 
 
+def test_a_name_is_saved_however_the_settings_are_closed(page):
+    page.get_by_role("button", name="Settings").click()
+    page.get_by_label("Your player names").fill("Ann")
+    with page.expect_response("**/api/settings"):
+        page.keyboard.press("Escape")
+    expect(page.locator("#settings")).to_be_hidden()
+    page.get_by_role("button", name="Settings").click()
+    expect(page.get_by_label("Your player names")).to_have_value("Ann")
+
+
 def test_help_opens_with_a_key(page):
     expect(page.locator(".paste")).to_be_visible()
     page.keyboard.press("?")
@@ -409,3 +427,13 @@ def test_nothing_is_cut_off_in_a_narrow_window(page, width):
         assert page.evaluate("document.documentElement.scrollWidth") <= width, place
         box = page.get_by_role("button", name="Settings").bounding_box()
         assert box["x"] + box["width"] <= width, place
+
+
+@pytest.mark.parametrize("size", [(480, 700), (1008, 681), (1280, 860), (1920, 1000)])
+def test_the_buttons_under_the_board_share_one_row(page, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    review(page)
+    tops = page.eval_on_selector_all(
+        ".controls button", "all => all.map(b => Math.round(b.getBoundingClientRect().top))"
+    )
+    assert len(set(tops)) == 1

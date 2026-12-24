@@ -28,7 +28,7 @@ export function settingsPanel(app, close) {
     onchange: () => save({ names: names.value.split(",").map((n) => n.trim()).filter(Boolean) }),
   });
   const using = el("small", {});
-  const showEngine = () => (using.textContent = app.engine.ready ? `Using ${app.engine.path}` : "Leave this empty to use the built-in download.");
+  const showEngine = () => (using.textContent = app.engine.ready ? `Using ${app.engine.path}` : "Leave this empty and the app finds it by itself.");
   const path = el("input", {
     id: "engine-path", type: "text", value: settings.engine_path, placeholder: "Chosen for you", autocomplete: "off", spellcheck: "false",
     onchange: async () => {

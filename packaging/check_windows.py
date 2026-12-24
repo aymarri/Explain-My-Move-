@@ -123,6 +123,26 @@ def app_windows() -> list[int]:
     ]
 
 
+def place(window: int) -> tuple[int, int, int, int]:
+    box = wintypes.RECT()
+    user32.GetWindowRect(window, ctypes.byref(box))
+    return box.left, box.top, box.right, box.bottom
+
+
+def fits(window: int) -> bool:
+    room = wintypes.RECT()
+    user32.SystemParametersInfoW(0x30, 0, ctypes.byref(room), 0)
+    left, top, right, bottom = place(window)
+    # Windows counts an invisible frame of a few pixels as part of the window.
+    slack = 10
+    return (
+        left >= room.left - slack
+        and top >= room.top - slack
+        and right <= room.right + slack
+        and bottom <= room.bottom + slack
+    )
+
+
 def processes(name: str) -> int:
     listed = subprocess.run(
         ["tasklist", "/FI", f"IMAGENAME eq {name}", "/NH", "/FO", "CSV"],
@@ -189,6 +209,7 @@ def main(setup: str, pictures: str) -> None:
         started = time.monotonic()
         os.startfile(SHORTCUT)
         window = wait_for("the window opens", app_windows)[0]
+        check(f"it fits on the screen {place(window)}", fits(window))
         browser = wait_for("the page answers", lambda: connect(playwright), 40)
         page = browser.contexts[0].pages[0]
         expect(page.locator(".paste")).to_be_visible(timeout=30_000)
@@ -209,9 +230,9 @@ def main(setup: str, pictures: str) -> None:
         expect(page.locator(".move-card h2")).to_have_text("18...Bxg1")
         time.sleep(0.5)
         picture(shots, "2-review")
-        check("Stockfish is at work", engines() > 0)
         page.get_by_role("button", name="Best moves").click()
         expect(page.locator(".ideas")).to_be_visible(timeout=30_000)
+        check("Stockfish is at work", engines() > 0)
 
         print("Opening a .pgn file")
         file = work / "Jörg & Bob's game.pgn"
@@ -240,8 +261,8 @@ def main(setup: str, pictures: str) -> None:
             15,
         )
 
-        for place, name in (("insights", "4-insights"), ("setup", "5-setup")):
-            page.evaluate(f"location.hash = '#/{place}'")
+        for where, name in (("insights", "4-insights"), ("setup", "5-setup")):
+            page.evaluate(f"location.hash = '#/{where}'")
             time.sleep(1.5)
             picture(shots, name)
         check(f"the page had no errors {problems}", not problems)

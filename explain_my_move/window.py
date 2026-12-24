@@ -89,6 +89,7 @@ class AppWindow:
         self._window = None
         self._handle = 0
         self._size = SIZE
+        self._place = (0, 0)
         self._maximized = False
 
     def run(self, url: str, has_page: Callable[[], bool]) -> bool:
@@ -109,6 +110,8 @@ class AppWindow:
             url,
             width=self._size[0],
             height=self._size[1],
+            x=self._place[0],
+            y=self._place[1],
             min_size=SMALLEST,
             maximized=self._maximized,
             background_color=_BACKGROUND["dark" if dark else "light"],
@@ -204,10 +207,13 @@ class AppWindow:
             saved = json.loads(self._size_file.read_text(encoding="utf-8"))
             self._size = (int(saved["width"]), int(saved["height"]))
             self._maximized = saved["maximized"] is True
-        room = _room()
-        self._size = tuple(
-            max(smallest, min(size, most))
-            for size, smallest, most in zip(self._size, SMALLEST, room)
+        left, top, width, height = _room()
+        self._size = fit(self._size, (width, height))
+        # In the middle. pywebview would leave it to Windows, which may let it hang
+        # over the edge of a small screen.
+        self._place = (
+            left + max(0, width - self._size[0]) // 2,
+            top + max(0, height - self._size[1]) // 2,
         )
 
     def _save_size(self) -> None:
@@ -217,8 +223,13 @@ class AppWindow:
             self._size_file.write_text(json.dumps(values), encoding="utf-8")
 
 
-def _room() -> tuple[int, int]:
-    """Size of the screen without the taskbar, in the units the page uses."""
+def fit(size: tuple[int, int], room: tuple[int, int]) -> tuple[int, int]:
+    """The wanted size, but never larger than the screen or too small to use."""
+    return tuple(max(low, min(want, most)) for want, low, most in zip(size, SMALLEST, room))
+
+
+def _room() -> tuple[int, int, int, int]:
+    """Left, top, width and height of the screen without the taskbar, in the units the page uses."""
 
     class Rect(ctypes.Structure):
         _fields_ = [(side, ctypes.c_long) for side in ("left", "top", "right", "bottom")]
@@ -226,9 +237,10 @@ def _room() -> tuple[int, int]:
     area = Rect()
     user32 = ctypes.windll.user32
     if not user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0):
-        return SIZE
+        return 0, 0, *SIZE
     scale = (user32.GetDpiForSystem() or 96) / 96
-    return int((area.right - area.left) / scale), int((area.bottom - area.top) / scale)
+    sides = (area.left, area.top, area.right - area.left, area.bottom - area.top)
+    return tuple(int(side / scale) for side in sides)
 
 
 def _windows_is_dark() -> bool:

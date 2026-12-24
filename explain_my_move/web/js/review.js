@@ -37,7 +37,7 @@ export class ReviewPage {
       step("Forward", "forward", () => this.step(1)),
       step("Last position", "last", () => this.go(this.moves.length)),
       this.key,
-      button("Best moves", () => this.#showIdeas()),
+      button(el("span", {}, "Best", el("span", { class: "word" }, " moves")), () => this.#showIdeas(), { "aria-label": "Best moves" }),
       button("Flip", () => this.flip(), { title: "Turn the board around" }),
     ));
     this.top = el("div", { class: "seat" });
