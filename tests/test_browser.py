@@ -429,7 +429,7 @@ def test_nothing_is_cut_off_in_a_narrow_window(page, width):
         assert box["x"] + box["width"] <= width, place
 
 
-@pytest.mark.parametrize("size", [(480, 700), (1008, 681), (1280, 860), (1920, 1000)])
+@pytest.mark.parametrize("size", [(480, 700), (800, 640), (1008, 681), (1280, 860)])
 def test_the_buttons_under_the_board_share_one_row(page, size):
     page.set_viewport_size({"width": size[0], "height": size[1]})
     review(page)

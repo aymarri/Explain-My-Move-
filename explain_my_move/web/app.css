@@ -231,7 +231,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 0.5rem 1.5rem 3rem; }
 .controls { container-type: inline-size; padding: 0.5rem 0 0.5rem 38px; }
 .controls > div { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 .controls button { min-width: 2.5rem; padding-inline: 0.75rem; white-space: nowrap; }
-@container (max-width: 560px) {
+@container (max-width: 620px) {
   .controls button { min-width: 2.25rem; padding-inline: 0.5rem; font-size: 0.875rem; }
 }
 @container (max-width: 480px) {
@@ -241,11 +241,12 @@ main { max-width: 1320px; margin: 0 auto; padding: 0.5rem 1.5rem 3rem; }
 }
 @container (max-width: 400px) {
   .controls .word { display: none; }
+  .controls button { min-width: 1.75rem; padding-inline: 0.25rem; }
 }
 
 .graph { padding-left: 38px; }
 .graph figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.25rem; font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
-.graph figcaption span { color: var(--ink-2); font-size: 0.8125rem; font-weight: 400; }
+.graph figcaption span { overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); font-size: 0.8125rem; font-weight: 400; }
 .plot { position: relative; height: 74px; border-radius: 6px; background: var(--black-share); cursor: pointer; }
 .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; }
 .share { fill: var(--white-share); }
