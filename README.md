@@ -26,6 +26,17 @@ Everything runs on your own computer. No account, no subscription, no limit on g
 
 ## Install
 
+### Download the app
+
+Get it from the [latest release](https://github.com/aymarri/Explain-My-Move-/releases/latest). You do not need Python.
+
+- **Windows:** download `ExplainMyMove-windows.exe` and open it.
+- **macOS (Apple silicon) and Linux:** download the `.tar.gz` file, unpack it and run `ExplainMyMove`.
+
+The app is not signed, so Windows or macOS may warn you the first time you open it.
+
+### Or install it with Python
+
 You need [Python 3.11.4 or newer](https://www.python.org/downloads/).
 
 ```bash
@@ -48,7 +59,7 @@ The app opens in its own window, or in a browser tab if you have neither Edge no
 
 If Stockfish is not on your computer yet, press the button to download it. The app fetches the official Stockfish 19 release and checks it against a known fingerprint before using it.
 
-To build a single file that runs without Python, see [`packaging/ExplainMyMove.spec`](packaging/ExplainMyMove.spec).
+To build the single-file app yourself, see [`packaging/ExplainMyMove.spec`](packaging/ExplainMyMove.spec).
 
 ### Command line
 

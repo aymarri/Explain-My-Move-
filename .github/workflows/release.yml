@@ -1,5 +1,6 @@
-# Builds the app for people without Python. Runs when a version tag such as
-# v2.0.0 is pushed, and can be started by hand to try a build.
+# Builds the app for people without Python, and a package for people with it.
+# Runs when a version tag such as v2.0.0 is pushed, and can be started by hand
+# to try a build without publishing it.
 name: Build the app
 
 on:
@@ -11,14 +12,17 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  app:
     strategy:
       matrix:
         include:
-          - { os: windows-latest, file: ExplainMyMove.exe, name: ExplainMyMove-windows.exe }
-          - { os: macos-latest, file: ExplainMyMove, name: ExplainMyMove-macos }
-          - { os: ubuntu-latest, file: ExplainMyMove, name: ExplainMyMove-linux }
+          - { os: windows-latest, name: windows }
+          - { os: macos-latest, name: macos }
+          - { os: ubuntu-latest, name: linux }
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -26,16 +30,43 @@ jobs:
           python-version: "3.13"
       - run: pip install . pyinstaller
       - run: pyinstaller packaging/ExplainMyMove.spec
-      - run: mv dist/${{ matrix.file }} dist/${{ matrix.name }}
-        shell: bash
+      - name: Start the app and ask it for a page
+        run: |
+          dist/ExplainMyMove app --port 8421 --no-browser --stay &
+          curl --retry 30 --retry-delay 1 --retry-connrefused -sSf http://127.0.0.1:8421/api/state
+          curl -sSf http://127.0.0.1:8421/ | grep -q "Explain My Move"
+      - name: Name the download
+        run: |
+          mkdir out
+          if [ "${{ matrix.name }}" = windows ]; then
+            cp dist/ExplainMyMove.exe out/ExplainMyMove-windows.exe
+          else
+            # An archive keeps the permission to run.
+            tar -czf out/ExplainMyMove-${{ matrix.name }}.tar.gz -C dist ExplainMyMove
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
-          path: dist/${{ matrix.name }}
+          path: out/*
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install build
+      - run: python -m build
+      - run: pip install dist/*.whl && explain-my-move --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: dist/*
 
   release:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [app, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -44,7 +75,15 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
+      - run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Explain My Move $TAG" --notes "$NOTES"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          NOTES: |
+            Reviews your chess games and explains why each move was good or bad.
+
+            - **Windows:** download `ExplainMyMove-windows.exe` and open it.
+            - **macOS (Apple silicon) and Linux:** download the `.tar.gz` file, unpack it and run `ExplainMyMove`.
+            - **Python 3.11.4 or newer:** download the `.whl` file and run `pip install` on it.
+
+            The app is not signed, so Windows or macOS may warn you the first time. It offers to download Stockfish when it starts.
