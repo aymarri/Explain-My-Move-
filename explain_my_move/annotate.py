@@ -22,7 +22,7 @@ def annotated_pgn(pgn_game: chess.pgn.Game, review: dict, level: str = INTERMEDI
         game.comments = [story]
 
     node = game
-    for move in review["moves"]:
+    for move, original in zip(review["moves"], pgn_game.mainline()):
         parent = node
         node = parent.add_variation(chess.Move.from_uci(move["uci"]))
         nag = _NAGS.get(move["symbol"])
@@ -31,6 +31,8 @@ def annotated_pgn(pgn_game: chess.pgn.Game, review: dict, level: str = INTERMEDI
         if move["bad"] or move["symbol"]:
             node.comments = [_comment(move, level)]
         _set_eval(node, move["score"])
+        if original.clock() is not None:
+            node.set_clock(original.clock())
         if move["bad"]:
             _add_line(parent, move["explanation"]["better_line"])
     return str(game) + "\n"

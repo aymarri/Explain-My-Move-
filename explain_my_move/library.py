@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 import threading
 from collections import Counter, defaultdict
@@ -50,6 +51,9 @@ CREATE TABLE IF NOT EXISTS moves (
     chance REAL NOT NULL,
     kind TEXT,
     label TEXT,
+    had REAL,
+    spent REAL,
+    share REAL,
     PRIMARY KEY (game_id, ply)
 );
 CREATE TABLE IF NOT EXISTS practice (
@@ -62,11 +66,23 @@ CREATE TABLE IF NOT EXISTS practice (
 );
 """
 
+# Added in version 3 for games with clock times: seconds left before the move,
+# seconds spent on it, and the first of these as a share of the starting time.
+_NEW_COLUMNS = ("had", "spent", "share")
+
 # Days until a position comes back. Each correct answer moves it one step along,
 # and a wrong answer sends it back to the start (the Leitner system).
 INTERVALS = (0, 1, 3, 7, 16, 35)
 # Positions that were already this lost teach nothing, so they are not practised.
 HOPELESS = 15.0
+
+SERIOUS = ("Mistake", "Blunder")
+# How much of the starting time was left, from plenty to almost none.
+TIME_LEFT = (
+    ("More than half your time", 0.5, 1.0),
+    ("Between half and a tenth", 0.1, 0.5),
+    ("Less than a tenth", 0.0, 0.1),
+)
 
 _PRACTICE = """
     FROM moves m
@@ -81,11 +97,17 @@ class Library:
 
     def __init__(self, file: Path | str):
         self._lock = threading.RLock()
-        self._db = sqlite3.connect(file, check_same_thread=False)
-        self._db.row_factory = sqlite3.Row
-        with self._lock, self._db:
-            self._db.execute("PRAGMA foreign_keys = ON")
-            self._db.executescript(_SCHEMA)
+        self.set_aside: Path | None = None
+        try:
+            self._db = _open(file)
+        except sqlite3.OperationalError:
+            raise  # in use or not allowed: the file itself may be fine
+        except sqlite3.DatabaseError:
+            # The file is damaged. Keep it, in case it can be repaired, and start again.
+            file = Path(file)
+            name = f"library-damaged-{datetime.now():%Y-%m-%d-%H%M%S}{file.suffix}"
+            self.set_aside = file.replace(file.with_name(name))
+            self._db = _open(file)
 
     def close(self) -> None:
         with self._lock:
@@ -97,17 +119,13 @@ class Library:
         """Adds a reviewed game. Reviewing the same game again replaces the old review."""
         headers, summary = review["headers"], review["summary"]
         moves = review["moves"]
-        white, black = headers.get("White", "?"), headers.get("Black", "?")
-        played = _played_on(headers)
-        identity = [white, black, played, review["start_fen"], *(m["uci"] for m in moves)]
-        key = hashlib.sha256("\n".join(identity).encode()).hexdigest()
         opening = summary.get("opening")
         values = {
-            "key": key,
+            "key": game_key(headers, review["start_fen"], [m["uci"] for m in moves]),
             "added": datetime.now().isoformat(timespec="seconds"),
-            "played": played,
-            "white": white,
-            "black": black,
+            "played": _played_on(headers),
+            "white": headers.get("White", "?"),
+            "black": headers.get("Black", "?"),
             "result": headers.get("Result", "*"),
             "opening": opening[1] if opening else None,
             "side": side,
@@ -128,11 +146,18 @@ class Library:
                 values,
             ).fetchone()["id"]
             self._db.execute("DELETE FROM moves WHERE game_id = ?", (game_id,))
-            self._db.executemany(
-                "INSERT INTO moves VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [_move_row(game_id, move) for move in moves],
-            )
+            rows = [_move_row(game_id, move) for move in moves]
+            names, slots = ", ".join(rows[0]), ", ".join(f":{name}" for name in rows[0])
+            self._db.executemany(f"INSERT INTO moves ({names}) VALUES ({slots})", rows)
         return game_id
+
+    def known(self, keys: list[str]) -> dict[str, int]:
+        """Which of these games are already saved, by `game_key`."""
+        rows = self._all(
+            "SELECT id, key FROM games WHERE key IN (SELECT value FROM json_each(?))",
+            (json.dumps(keys),),
+        )
+        return {row["key"]: row["id"] for row in rows}
 
     def games(self) -> list[dict]:
         """Every saved game, newest first, without the full reviews."""
@@ -232,9 +257,48 @@ class Library:
             "grades": {r["grade"]: r["n"] for r in grades},
             "habits": _habits(mistakes),
             "openings": _openings(games),
+            "clock": self._clock(),
+        }
+
+    def _clock(self) -> dict | None:
+        """How the user's moves hold up as their time runs out."""
+        rows = self._all(
+            "SELECT m.grade, m.accuracy, m.had, m.spent, m.share FROM moves m "
+            "JOIN games g ON g.id = m.game_id AND g.side = m.side "
+            "WHERE m.share IS NOT NULL AND m.share > 0"
+        )
+        if not rows:
+            return None
+        groups = []
+        for name, low, high in TIME_LEFT:
+            group = [row for row in rows if low < row["share"] <= high]
+            if group:
+                serious = sum(row["grade"] in SERIOUS for row in group)
+                groups.append(
+                    {
+                        "name": name,
+                        "moves": len(group),
+                        "accuracy": _mean([row["accuracy"] for row in group]),
+                        "serious": serious,
+                    }
+                )
+        mistakes = [row for row in rows if row["grade"] in SERIOUS]
+        return {
+            "groups": groups,
+            "mistakes": len(mistakes),
+            "rushed": sum(_is_rushed(row) for row in mistakes),
         }
 
     # Practice
+
+    def practice_in(self, game_id: int) -> list[dict]:
+        """Every position from one game worth practising, whether or not it is due."""
+        rows = self._all(
+            f"SELECT m.*, g.white, g.black, g.played, COALESCE(p.box, 0) AS box {_PRACTICE} "
+            "AND m.game_id = :game ORDER BY m.ply",
+            {"hopeless": HOPELESS, "game": game_id},
+        )
+        return [dict(row) for row in rows]
 
     def practice_counts(self, today: date | None = None) -> dict:
         today = (today or date.today()).isoformat()
@@ -246,13 +310,17 @@ class Library:
         return dict(row)
 
     def next_practice(self, today: date | None = None) -> dict | None:
-        """The next position to practise: old ones that are due, then new ones by size."""
+        """The next position to practise.
+
+        First the ones that have come back, then new ones with the costliest
+        first, then the ones already seen today.
+        """
         today = (today or date.today()).isoformat()
         rows = self._all(
             f"""
             SELECT m.*, g.white, g.black, g.played, COALESCE(p.box, 0) AS box {_PRACTICE}
                 AND (p.due IS NULL OR p.due <= :today)
-            ORDER BY CASE WHEN p.due < :today THEN 0 WHEN p.due IS NULL THEN 1 ELSE 2 END,
+            ORDER BY CASE WHEN p.seen < :today THEN 0 WHEN p.seen IS NULL THEN 1 ELSE 2 END,
                      p.seen, m.loss DESC
             LIMIT 1
             """,
@@ -272,16 +340,50 @@ class Library:
             self._db.execute(
                 "INSERT INTO practice VALUES (?, ?, ?, ?, ?) ON CONFLICT (game_id, ply) "
                 "DO UPDATE SET box = excluded.box, due = excluded.due, seen = excluded.seen",
-                (game_id, ply, box, due, datetime.now().isoformat()),
+                (game_id, ply, box, due, _moment(today)),
             )
         return {"box": box, "due": due, "days": INTERVALS[box]}
+
+    def skip(self, game_id: int, ply: int, today: date | None = None) -> None:
+        """Puts a position behind the others for today. What was learned so far is kept."""
+        today = today or date.today()
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO practice VALUES (?, ?, 0, ?, ?) ON CONFLICT (game_id, ply) "
+                "DO UPDATE SET seen = excluded.seen",
+                (game_id, ply, today.isoformat(), _moment(today)),
+            )
 
     def _all(self, sql: str, values=()) -> list[sqlite3.Row]:
         with self._lock:
             return self._db.execute(sql, values).fetchall()
 
 
-def _played_on(headers: dict) -> str:
+def _open(file: Path | str) -> sqlite3.Connection:
+    db = sqlite3.connect(file, check_same_thread=False)
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        with db:
+            db.executescript(_SCHEMA)
+            there = {row["name"] for row in db.execute("PRAGMA table_info(moves)")}
+            for name in _NEW_COLUMNS:
+                if name not in there:
+                    db.execute(f"ALTER TABLE moves ADD COLUMN {name} REAL")
+    except sqlite3.Error:
+        db.close()
+        raise
+    return db
+
+
+def game_key(headers: dict, start_fen: str, moves: list[str]) -> str:
+    """The same for the same game, so it is never saved twice."""
+    names = [headers.get("White", "?"), headers.get("Black", "?")]
+    identity = [*names, _full_date(headers), start_fen, *moves]
+    return hashlib.sha256("\n".join(identity).encode()).hexdigest()
+
+
+def _full_date(headers: dict) -> str:
     """The game's date as YYYY-MM-DD, or an empty string if it is not known."""
     for name in ("UTCDate", "Date"):
         try:
@@ -291,27 +393,56 @@ def _played_on(headers: dict) -> str:
     return ""
 
 
-def _move_row(game_id: int, move: dict) -> tuple:
+def _played_on(headers: dict) -> str:
+    """As much of the date as is known: 1851-06-21, 1851-06, 1851 or nothing."""
+    full = _full_date(headers)
+    if full:
+        return full
+    part = re.fullmatch(r"(\d{4})\.(\d\d|\?\?)\.\?\?", headers.get("Date", ""))
+    if not part:
+        return ""
+    year, month = part.groups()
+    return f"{year}-{month}" if month.isdigit() and 1 <= int(month) <= 12 else year
+
+
+def _moment(today: date) -> str:
+    return f"{today.isoformat()}T{datetime.now():%H:%M:%S.%f}"
+
+
+def _move_row(game_id: int, move: dict) -> dict:
     points = move["explanation"]["points"]
     first = points[0] if points else {"kind": None, "label": None}
     chance = move["best_score"]["win"]
-    return (
-        game_id,
-        move["ply"],
-        move["color"],
-        move["number"],
-        move["san"],
-        move["best_uci"],
-        move["fen_before"],
-        move["phase"],
-        move["grade"],
-        int(move["bad"]),
-        move["loss"],
-        move["accuracy"],
-        chance if move["color"] == "white" else round(100 - chance, 1),
-        first["kind"],
-        first["label"],
-    )
+    clock = move.get("clock") or {}
+    spent, share = clock.get("spent"), clock.get("share")
+    return {
+        "game_id": game_id,
+        "ply": move["ply"],
+        "side": move["color"],
+        "number": move["number"],
+        "san": move["san"],
+        "best": move["best_uci"],
+        "fen": move["fen_before"],
+        "phase": move["phase"],
+        "grade": move["grade"],
+        "bad": int(move["bad"]),
+        "loss": move["loss"],
+        "accuracy": move["accuracy"],
+        "chance": chance if move["color"] == "white" else round(100 - chance, 1),
+        "kind": first["kind"],
+        "label": first["label"],
+        "had": clock.get("had"),
+        "spent": spent,
+        "share": share,
+    }
+
+
+def _is_rushed(row: sqlite3.Row) -> bool:
+    """Played almost at once, although there was time to think.
+
+    Less than a hundredth of the starting time: six seconds in a ten minute game.
+    """
+    return row["share"] > 0.25 and row["spent"] < row["had"] / row["share"] / 100
 
 
 def _mean(values: list[float | None]) -> float | None:

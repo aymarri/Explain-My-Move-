@@ -10,7 +10,12 @@ license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [{ name = "Ammar" }]
 requires-python = ">=3.11.4"
-dependencies = ["chess>=2,<3", "flask>=3.1,<4"]
+dependencies = [
+    "certifi",
+    "chess>=2,<3",
+    "flask>=3.1,<4",
+    "pywebview>=6.2,<7; sys_platform == 'win32'",
+]
 dynamic = ["version"]
 
 [project.optional-dependencies]

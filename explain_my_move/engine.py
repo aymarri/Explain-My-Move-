@@ -6,6 +6,7 @@ import contextlib
 import os
 import queue
 import shutil
+import sys
 import threading
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +22,16 @@ from .scoring import Score
 # seconds means a slow computer gives the same answer as a fast one.
 DEPTHS = {"quick": 100_000, "standard": 400_000, "deep": 2_000_000}
 
+# The copy of Stockfish that comes with the installed app.
+BUNDLED = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "stockfish"
+
+_ON_WINDOWS = os.name == "nt"
+# Stockfish is a terminal program. Windows opens a terminal window for each one
+# it starts from an app that has none, unless it is told not to. The second flag
+# lets everything else on the computer go first, so a review does not slow it down.
+_CREATE_NO_WINDOW = 0x08000000
+_BELOW_NORMAL_PRIORITY = 0x00004000
+
 
 class EngineMissing(RuntimeError):
     """Stockfish could not be found or would not start."""
@@ -29,14 +40,18 @@ class EngineMissing(RuntimeError):
 def find_stockfish(chosen: str | None = None, folder: Path | None = None) -> str | None:
     """Looks for Stockfish and returns its path, or None.
 
-    Order: the path the user chose, the STOCKFISH_PATH variable, the copy this
-    app installed, then anything already on the computer.
+    Order: the path the user chose, the STOCKFISH_PATH variable, the copy that came
+    with the app, which is updated with it, the copy the app downloaded, then
+    anything already on the computer.
     """
     for candidate in (chosen, os.environ.get("STOCKFISH_PATH")):
         if candidate and Path(candidate).is_file():
             return candidate
-    folders = [folder] if folder else []
-    folders.append(Path.cwd() / "stockfish")
+    folders = [BUNDLED, *([folder] if folder else [])]
+    if not getattr(sys, "frozen", False):
+        # Handy when working on the code. The installed app must not do this: it
+        # can be started in any folder, and would run whatever lies there.
+        folders.append(Path.cwd() / "stockfish")
     for place in folders:
         if place.is_dir():
             for path in sorted(place.rglob("stockfish*")):
@@ -78,8 +93,13 @@ class Engine:
 
     def _start(self) -> chess.engine.SimpleEngine:
         if self._process is None:
+            options = {}
+            if _ON_WINDOWS:
+                options["creationflags"] = _CREATE_NO_WINDOW | _BELOW_NORMAL_PRIORITY
             try:
-                self._process = chess.engine.SimpleEngine.popen_uci(self.path, timeout=20)
+                self._process = chess.engine.SimpleEngine.popen_uci(
+                    self.path, timeout=20, **options
+                )
                 self._process.configure({"Threads": 1, "Hash": self._hash_mb})
             except (OSError, chess.engine.EngineError, TimeoutError) as error:
                 self._process = None
@@ -107,11 +127,14 @@ class Engine:
                     self._discard()
                     if attempt == 2:
                         raise EngineMissing(f"Stockfish stopped working: {error}") from error
-        return [
+        found = [
             Line(Score.from_engine(info["score"]), tuple(info["pv"]))
             for info in infos
             if info.get("pv") and "score" in info
         ]
+        if not found:
+            raise EngineMissing("Stockfish gave no answer for this position.")
+        return found
 
     def _discard(self) -> None:
         if self._process is not None:
@@ -158,6 +181,11 @@ class EnginePool:
         finally:
             for future in waiting:
                 future.cancel()
+
+    def rest(self) -> None:
+        """Stops the engines to free their memory. The next question starts them again."""
+        for engine in self._engines:
+            engine.close()
 
     def close(self) -> None:
         self._workers.shutdown(wait=False, cancel_futures=True)

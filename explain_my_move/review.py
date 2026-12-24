@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 import chess
 import chess.pgn
 
+from .clock import think_times
 from .exchange import VALUE, captured_piece, settled_material, winnable
 from .explain import Explanation, Line, explain, san_line
 from .openings import in_book, opening_name
@@ -52,6 +53,7 @@ class MoveReview:
     explanation: Explanation
     phase: str = PHASES[0]
     opening: tuple[str, str] | None = None
+    clock: dict | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -72,6 +74,7 @@ class MoveReview:
             "best_uci": self.best_uci,
             "phase": self.phase,
             "opening": list(self.opening) if self.opening else None,
+            "clock": self.clock,
             "explanation": self.explanation.to_dict(),
         }
 
@@ -119,9 +122,39 @@ def read_position(fen: str) -> chess.Board:
         board = chess.Board(fen.strip()) if fen.strip() else chess.Board()
     except ValueError as error:
         raise BadGame("That is not a valid FEN.") from error
-    if not board.is_valid():
-        raise BadGame("That FEN describes a position that cannot happen in chess.")
+    problem = position_problem(board)
+    if problem:
+        raise BadGame(problem)
     return board
+
+
+def position_problem(board: chess.Board) -> str | None:
+    """Says in one sentence why a position cannot be used, or None if it can."""
+    status = board.status()
+    if status == chess.STATUS_VALID:
+        return None
+    waiting = side(not board.turn)
+    for flag, words in (
+        (chess.STATUS_MISSING_KING, "Each side needs a king."),
+        (chess.STATUS_TOO_MANY_KINGS, "Each side can have only one king."),
+        (chess.STATUS_PAWNS_ON_BACKRANK, "A pawn cannot stand on the first or last row."),
+        (
+            chess.STATUS_TOO_MUCH_MATERIAL,
+            "One side has more pieces than a game can have, counting the pawns it has left.",
+        ),
+        (
+            chess.STATUS_OPPOSITE_CHECK,
+            f"{waiting} is in check, but it is not {waiting}'s turn to move.",
+        ),
+        (
+            chess.STATUS_INVALID_CASTLING_RIGHTS,
+            "Castling needs the king and that rook on the squares they started on.",
+        ),
+        (chess.STATUS_INVALID_EP_SQUARE, "The en passant square does not fit the position."),
+    ):
+        if status & flag:
+            return words
+    return "That position cannot happen in a game of chess."
 
 
 def judge_move(
@@ -247,10 +280,11 @@ def review_game(
     results = analyse_all(boards)
     lines = next(results)
     phase = PHASES[0]
-    for board, move in zip(boards, moves):
+    for board, move, clock in zip(boards, moves, think_times(game)):
         next_lines = next(results)
         review = judge_move(board, move, lines, next_lines)
         phase = review.phase = game_phase(board, phase)
+        review.clock = clock
         yield review
         lines = next_lines
 

@@ -111,6 +111,21 @@ def test_impossible_positions_are_refused(fen):
         read_position(fen)
 
 
+@pytest.mark.parametrize(
+    "fen, words",
+    [
+        ("8/8/8/8/8/8/8/K7 w - - 0 1", "Each side needs a king"),
+        ("k6P/8/8/8/8/8/8/K7 w - - 0 1", "pawn cannot stand"),
+        ("k6R/8/8/8/8/8/8/K7 w - - 0 1", "Black is in check, but it is not Black's turn"),
+        ("k7/8/8/8/8/8/8/K7 w KQ - 0 1", "Castling needs"),
+        ("k7/pppppppp/p7/8/8/8/8/K7 w - - 0 1", "more pieces than"),
+    ],
+)
+def test_a_position_that_cannot_happen_says_why(fen, words):
+    with pytest.raises(BadGame, match=words):
+        read_position(fen)
+
+
 def test_openings():
     board = chess.Board()
     for san in "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6".split():

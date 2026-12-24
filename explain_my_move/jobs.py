@@ -24,12 +24,14 @@ class Job:
 
     id: int
     title: str
+    kind: str = "review"
     status: str = "waiting"  # waiting, running, done, failed or cancelled
     done: int = 0
     total: int = 0
     items: list[dict] = field(default_factory=list)
     result: dict = field(default_factory=dict)
     error: str | None = None
+    about: dict = field(default_factory=dict, repr=False)  # whatever the starter needs again
     _stop: threading.Event = field(default_factory=threading.Event, repr=False)
 
     @property
@@ -48,6 +50,7 @@ class Job:
         return {
             "id": self.id,
             "title": self.title,
+            "kind": self.kind,
             "status": self.status,
             "done": self.done,
             "total": self.total,
@@ -68,8 +71,8 @@ class Jobs:
         self._lock = threading.Lock()
         threading.Thread(target=self._work, daemon=True, name="jobs").start()
 
-    def start(self, title: str, work: Callable[[Job], dict | None]) -> Job:
-        job = Job(next(self._ids), title)
+    def start(self, title: str, work: Callable[[Job], dict | None], kind: str = "review") -> Job:
+        job = Job(next(self._ids), title, kind)
         with self._lock:
             self._jobs[job.id] = job
             finished = [j for j in self._jobs.values() if j.finished]
@@ -86,19 +89,22 @@ class Jobs:
             return [job for job in self._jobs.values() if not job.finished]
 
     def cancel(self, job_id: int) -> bool:
-        job = self._jobs.get(job_id)
-        if job is None or job.finished:
-            return False
-        job._stop.set()
-        return True
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job.finished:
+                return False
+            job._stop.set()
+            if job.status == "waiting":
+                job.status = "cancelled"  # nothing to wait for: it never started
+            return True
 
     def _work(self) -> None:
         while True:
             job, work = self._queue.get()
-            if job._stop.is_set():
-                job.status = "cancelled"
-                continue
-            job.status = "running"
+            with self._lock:
+                if job.finished:  # stopped while it was waiting
+                    continue
+                job.status = "running"
             try:
                 job.result = work(job) or {}
                 job.status = "done"

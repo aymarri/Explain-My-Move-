@@ -14,11 +14,17 @@ DEFAULTS = {
     "level": "beginner",
     "names": [],
     "theme": "system",
+    "board": "green",
+    "sound": "on",
+    "updates": "on",
 }
 CHOICES = {
     "depth": ("quick", "standard", "deep"),
     "level": ("beginner", "intermediate"),
     "theme": ("system", "light", "dark"),
+    "board": ("green", "blue", "brown", "grey"),
+    "sound": ("on", "off"),
+    "updates": ("on", "off"),
 }
 
 

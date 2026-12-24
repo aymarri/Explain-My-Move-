@@ -13,10 +13,11 @@ import shutil
 import tarfile
 import tempfile
 import urllib.error
-import urllib.request
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
+
+from .internet import open_url
 
 VERSION = "19"
 _BASE = f"https://github.com/official-stockfish/Stockfish/releases/download/sf_{VERSION}/"
@@ -78,10 +79,9 @@ def install_stockfish(
 
 
 def _download(url: str, progress: Callable[[int, int], None]) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": "explain-my-move"})
     chunks, done = [], 0
     try:
-        with urllib.request.urlopen(request, timeout=30) as reply:
+        with open_url(url) as reply:
             total = int(reply.headers.get("Content-Length") or 0)
             while chunk := reply.read(256 * 1024):
                 chunks.append(chunk)

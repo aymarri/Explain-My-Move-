@@ -10,8 +10,16 @@ import zipfile
 import pytest
 
 from explain_my_move.engine import find_stockfish
-from explain_my_move.imports import ImportFailed, games_in, recent_games
+from explain_my_move.imports import (
+    ImportFailed,
+    decode,
+    game_from_link,
+    games_in,
+    is_link,
+    recent_games,
+)
 from explain_my_move.install import InstallError, file_for_this_computer, unpack
+from explain_my_move.updates import newer_version
 
 GAME = '[White "{white}"]\n[Black "{black}"]\n[Result "1-0"]\n[UTCDate "2026.01.02"]\n\n1. e4 e5 2. Qh5 Ke7 3. Qxe5# 1-0'
 
@@ -60,6 +68,12 @@ def test_chess_com_games_newest_first_without_variants():
     assert games[0]["opening"] == "King's Pawn Game: Wayward Queen Attack"
 
 
+@pytest.mark.parametrize("site", ["lichess", "chess.com"])
+def test_an_answer_that_makes_no_sense_gets_a_message(site):
+    with pytest.raises(ImportFailed):
+        recent_games(site, "me", 3, lambda url, accept: b"<html>Just a moment...</html>")
+
+
 @pytest.mark.parametrize("name", ["", "a", "../admin", "me?max=9", "x" * 60, "two words"])
 def test_player_names_are_checked_before_asking(name):
     def fetch(url, accept):
@@ -79,6 +93,57 @@ def test_only_games_that_can_be_read_to_the_end_are_listed():
     text = "1. e4 e5 2. Ke4 Nf6 *\n\n" + GAME.format(white="a", black="b")
     assert [g["white"] for g in games_in(text)] == ["a"]
     assert len(games_in('[Variant "standard"]\n\n1. e4 e5 *')) == 1
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://lichess.org/AbCd1234",
+        "lichess.org/AbCd1234/black#12",
+        " https://lichess.org/AbCd1234wxyz ",
+    ],
+)
+def test_a_lichess_link(link):
+    asked = []
+
+    def fetch(url, accept):
+        asked.append(url)
+        return GAME.format(white="a", black="b").encode()
+
+    assert is_link(link)
+    assert "Qh5" in game_from_link(link, fetch)
+    assert asked[0].startswith("https://lichess.org/game/export/AbCd1234?")
+
+
+@pytest.mark.parametrize(
+    "link, words",
+    [
+        ("https://www.chess.com/game/live/123456789", "player name"),
+        ("https://lichess.org/training/abc", "does not lead"),
+        ("https://lichess.org/@/someone", "does not lead"),
+    ],
+)
+def test_other_links_say_what_to_do(link, words):
+    assert is_link(link)
+    with pytest.raises(ImportFailed, match=words):
+        game_from_link(link, lambda url, accept: b"")
+
+
+def test_a_pgn_that_mentions_a_link_is_not_a_link():
+    assert not is_link('[Site "https://lichess.org/AbCd1234"]\n\n1. e4 e5')
+
+
+def test_files_from_older_programs_keep_their_accents():
+    assert decode("Müller".encode("cp1252")) == "Müller"
+    assert decode("Müller".encode("utf-8-sig")) == "Müller"
+
+
+def test_newer_versions():
+    assert newer_version(lambda: {"tag_name": "v2.10.0"}, "2.9.1") == "2.10.0"
+    assert newer_version(lambda: {"tag_name": "v3.0.0"}, "3.0.0") is None
+    assert newer_version(lambda: {"tag_name": "v2.1.0"}, "3.0.0") is None
+    with pytest.raises(ValueError):
+        newer_version(lambda: {"tag_name": "nightly"}, "3.0.0")
 
 
 def archive(kind, files):
