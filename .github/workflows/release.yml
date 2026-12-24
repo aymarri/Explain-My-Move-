@@ -75,8 +75,16 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Explain My Move $TAG" --notes "$NOTES"
+      # The release already exists when it was made on the GitHub website.
+      - run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" --verify-tag --title "Explain My Move $TAG" --notes "$NOTES"
+          fi
+          gh release upload "$TAG" dist/* --clobber
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           NOTES: |
