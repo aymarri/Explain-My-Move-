@@ -56,6 +56,8 @@ def test_chess_com_games_newest_first_without_variants():
     }
     games = recent_games("chess.com", "Me", 3, lambda url, accept: json.dumps(pages[url]).encode())
     assert [g["white"] for g in games] == ["newer", "older", "oldest"]
+    # Chess.com does not name the opening, so the app does.
+    assert games[0]["opening"] == "King's Pawn Game: Wayward Queen Attack"
 
 
 @pytest.mark.parametrize("name", ["", "a", "../admin", "me?max=9", "x" * 60, "two words"])

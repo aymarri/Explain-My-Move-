@@ -16,6 +16,8 @@ from collections.abc import Callable
 
 import chess.pgn
 
+from .openings import opening_name
+
 SITES = ("lichess", "chess.com")
 MAX_GAMES = 30
 _NAME = re.compile(r"[A-Za-z0-9_-]{2,40}")
@@ -96,12 +98,25 @@ def games_in(text: str, limit: int = MAX_GAMES) -> list[dict]:
                 "result": headers.get("Result", "*"),
                 "date": headers.get("UTCDate") or headers.get("Date", ""),
                 "time_control": headers.get("TimeControl", ""),
-                "opening": headers.get("Opening", ""),
+                "opening": headers.get("Opening") or _opening(game),
                 "moves": (game.end().ply() + 1) // 2,
                 "pgn": str(game),
             }
         )
     return games
+
+
+def _opening(game: chess.pgn.Game) -> str:
+    """The last named opening in the first moves, for sites that do not send one."""
+    board, name = game.board(), ""
+    for number, move in enumerate(game.mainline_moves()):
+        if number == 30:
+            break
+        board.push(move)
+        found = opening_name(board)
+        if found:
+            name = found[1]
+    return name
 
 
 def _fetch(url: str, accept: str) -> bytes:
