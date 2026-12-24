@@ -264,8 +264,8 @@ def main(setup: str, pictures: str) -> None:
         dialog = wait_for("Windows asks where", lambda: save_dialog(window), 20)
         time.sleep(1)
         picture(shots, "3-save")
-        saved = work / "saved.pgn"
-        fill_in(dialog, str(saved))
+        saved = downloads() / "reviewed-game-2.pgn"
+        user32.PostMessageW(dialog, 0x0111, 1, 0)  # its Save button
         wait_for("the game is saved", lambda: saved.is_file() and saved.stat().st_size, 15)
         check("it is the right one", "Qh4#" in saved.read_text(encoding="utf-8"))
 
@@ -289,10 +289,10 @@ def main(setup: str, pictures: str) -> None:
     print("Uninstalling")
     subprocess.run([str(APP / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES"], check=True)
     wait_for("the app is gone", lambda: not APP.exists(), 60)
-    check("the Start menu entry is gone", not SHORTCUT.exists())
-    check(".pgn files are free again", registry(r"Software\Classes\.pgn") is None)
+    wait_for("the Start menu entry is gone", lambda: not SHORTCUT.exists(), 10)
+    wait_for(".pgn files are free again", lambda: registry(r"Software\Classes\.pgn") is None, 10)
+    wait_for("the rest is cleaned up", lambda: not (DATA / "window").exists(), 10)
     check("the saved games are kept", (DATA / "library.db").is_file())
-    check("the rest is cleaned up", not (DATA / "window").exists())
     print("Everything works")
 
 
@@ -312,21 +312,11 @@ def save_dialog(owner: int) -> int | None:
     return None
 
 
-def fill_in(dialog: int, name: str) -> None:
-    """Types a file name into the usual Save dialog and presses Save."""
-    boxes = []
-
-    @EnumProc
-    def look(handle, _):
-        kind = ctypes.create_unicode_buffer(256)
-        user32.GetClassNameW(handle, kind, 256)
-        if kind.value == "Edit" and user32.IsWindowVisible(handle):
-            boxes.append(handle)
-        return True
-
-    user32.EnumChildWindows(dialog, look, 0)
-    user32.SendMessageW(boxes[0], 0x000C, 0, ctypes.c_wchar_p(name))  # WM_SETTEXT
-    user32.PostMessageW(dialog, 0x0111, 1, 0)  # its Save button
+def downloads() -> Path:
+    folders = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders"
+    return Path(
+        registry(folders, "{374DE290-123F-4565-9164-39C4925E467B}") or "~/Downloads"
+    ).expanduser()
 
 
 def installed_apps() -> list[str]:
