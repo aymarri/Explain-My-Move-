@@ -1,12 +1,18 @@
-# Builds the app for people without Python, and a package for people with it.
-# Runs when a version tag such as v2.0.0 is pushed, and can be started by hand
-# to try a build without publishing it.
-name: Build the app
+# Builds the app for people without Python and a package for people with it, then
+# publishes both as a release.
+#
+# To publish: set the new version in explain_my_move/__init__.py, then open
+# Actions > Publish a release > Run workflow. The tag, title and notes are
+# filled in from that version. Untick "publish" to only try the build.
+name: Publish a release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release when the build works
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -65,7 +71,7 @@ jobs:
           path: dist/*
 
   release:
-    if: github.ref_type == 'tag'
+    if: inputs.publish
     needs: [app, package]
     runs-on: ubuntu-latest
     permissions:
@@ -75,18 +81,18 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      # The release already exists when it was made on the GitHub website.
       - run: |
+          VERSION=$(ls dist/*.whl | sed -E 's/.*explain_my_move-([^-]+)-.*/\1/')
+          TAG="v$VERSION"
+          ls -l dist
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release edit "$TAG" --notes "$NOTES"
-          else
-            gh release create "$TAG" --verify-tag --title "Explain My Move $TAG" --notes "$NOTES"
+            echo "::error::$TAG is already published. Raise the version in explain_my_move/__init__.py first."
+            exit 1
           fi
-          gh release upload "$TAG" dist/* --clobber
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --latest --title "Explain My Move $VERSION" --notes "$NOTES"
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
           NOTES: |
             Reviews your chess games and explains why each move was good or bad.
 
