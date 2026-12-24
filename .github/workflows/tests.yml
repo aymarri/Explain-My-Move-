@@ -29,23 +29,7 @@ jobs:
       - run: pytest
 
   windows-app:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - run: pip install . pyinstaller
-      - run: pyinstaller packaging/ExplainMyMove.spec
-      - name: Start the app and ask it for a page
-        run: |
-          dist/ExplainMyMove.exe app --port 8421 --no-browser --stay &
-          curl --retry 30 --retry-delay 1 --retry-connrefused -sSf http://127.0.0.1:8421/api/state
-          curl -sSf http://127.0.0.1:8421/web/pieces.svg -o pieces.svg
-          curl -sSf http://127.0.0.1:8421/ | grep -q "Explain My Move"
+    uses: ./.github/workflows/windows.yml
 
   style:
     runs-on: ubuntu-latest

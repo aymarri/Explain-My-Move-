@@ -19,11 +19,13 @@ permissions:
   contents: read
 
 jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+
   app:
     strategy:
       matrix:
         include:
-          - { os: windows-latest, name: windows }
           - { os: macos-latest, name: macos }
           - { os: ubuntu-latest, name: linux }
     runs-on: ${{ matrix.os }}
@@ -45,12 +47,8 @@ jobs:
       - name: Name the download
         run: |
           mkdir out
-          if [ "${{ matrix.name }}" = windows ]; then
-            cp dist/ExplainMyMove.exe out/ExplainMyMove-windows.exe
-          else
-            # An archive keeps the permission to run.
-            tar -czf out/ExplainMyMove-${{ matrix.name }}.tar.gz -C dist ExplainMyMove
-          fi
+          # An archive keeps the permission to run.
+          tar -czf out/ExplainMyMove-${{ matrix.name }}.tar.gz -C dist ExplainMyMove
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
@@ -73,7 +71,7 @@ jobs:
 
   release:
     if: inputs.publish
-    needs: [app, package]
+    needs: [windows, app, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -81,6 +79,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          pattern: "!windows-pictures"
           path: dist
           merge-multiple: true
       - run: |
@@ -104,8 +103,8 @@ jobs:
           NOTES: |
             Reviews your chess games and explains why each move was good or bad.
 
-            - **Windows:** download `ExplainMyMove-windows.exe` and open it.
+            - **Windows 10 and 11:** download `ExplainMyMove-Setup.exe` and open it. It installs the app with everything it needs, without administrator rights.
             - **macOS (Apple silicon) and Linux:** download `ExplainMyMove-macos.tar.gz` or `ExplainMyMove-linux.tar.gz`, unpack it and run `ExplainMyMove`.
             - **Python 3.11.4 or newer:** download the `.whl` file and run `pip install` on it.
 
-            The app is not signed, so Windows or macOS may warn you the first time. It offers to download Stockfish when it starts.
+            The app is not signed, so Windows or macOS may warn you the first time. In Windows, choose "More info" and then "Run anyway". `ExplainMyMove-windows-portable.zip` holds the same Windows app without an installer: unpack it and open `ExplainMyMove.exe`.

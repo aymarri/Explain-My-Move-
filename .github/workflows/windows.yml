@@ -1,0 +1,50 @@
+# Builds the Windows app and its installer, then installs and uses it for real.
+# The tests and the release both run this.
+name: Windows app
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install . pyinstaller
+      - run: pyinstaller packaging/ExplainMyMove.spec
+      - name: Make the installer
+        run: |
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$ISCC" ] || choco install innosetup --no-progress --yes
+          VERSION=$(python -c "import explain_my_move; print(explain_my_move.__version__)")
+          MSYS_NO_PATHCONV=1 "$ISCC" /Qp "/DVersion=$VERSION" packaging/ExplainMyMove.iss
+      - name: Pack the version that needs no installing
+        run: |
+          mkdir out
+          cp dist/ExplainMyMove-Setup.exe out/
+          (cd dist && 7z a -tzip -mx=9 ../out/ExplainMyMove-windows-portable.zip ExplainMyMove)
+          ls -l out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: out/*
+      - name: Install it and use it
+        run: |
+          pip install playwright pillow
+          python -u packaging/check_windows.py dist/ExplainMyMove-Setup.exe pictures
+        env:
+          PYTHONUTF8: "1"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-pictures
+          path: pictures
