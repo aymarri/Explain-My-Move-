@@ -277,7 +277,7 @@ def summarise(review: GameReview) -> dict:
     if wins[0] is None:
         wins[0] = moves[0].best_score.win_chance(chess.WHITE)
     wins += [m.score.win_chance(chess.WHITE) for m in moves]
-    accuracy = game_accuracy(wins, moves[0].color)
+    accuracy = game_accuracy(wins, moves[0].color, [m.loss for m in moves])
 
     players = {}
     for color in (chess.WHITE, chess.BLACK):
@@ -336,7 +336,11 @@ def tell_story(review: GameReview) -> str:
         )
     decisive = _turning_point(moves, loser)
     if decisive is None:
-        return f"{side(winner)} won without needing a serious mistake from {side(loser)}."
+        slip = max((m for m in moves if m.color == loser), key=lambda m: m.loss)
+        return (
+            f"{side(winner)} was better for most of the game. {side(loser)}'s costliest move was "
+            f"{_name(slip)}. {_first_text(slip)}"
+        )
     return f"The game turned on {_name(decisive)}. {_first_text(decisive)}"
 
 

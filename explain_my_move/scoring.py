@@ -217,13 +217,20 @@ def move_accuracy(loss: float) -> float:
     return max(0.0, min(100.0, value + 1))
 
 
-def game_accuracy(win_chances: list[float], first_to_move: chess.Color = chess.WHITE) -> dict:
+def game_accuracy(
+    win_chances: list[float],
+    first_to_move: chess.Color = chess.WHITE,
+    losses: list[float] | None = None,
+) -> dict:
     """Accuracy of each side over a whole game, computed the way Lichess does.
 
     `win_chances` holds White's winning chance in every position, starting with
     the one before the first move. Moves played in sharp, swinging positions
     count for more, and the harmonic mean stops a few blunders from hiding
     behind a long run of easy moves.
+
+    `losses` can give what each move cost. Without it the cost is the drop in
+    winning chance, which also counts the times the engine changed its mind.
     """
     result = {chess.WHITE: None, chess.BLACK: None}
     moves = len(win_chances) - 1
@@ -239,7 +246,8 @@ def game_accuracy(win_chances: list[float], first_to_move: chess.Color = chess.W
     for i in range(moves):
         mover = first_to_move if i % 2 == 0 else not first_to_move
         drop = win_chances[i] - win_chances[i + 1]
-        accuracy = move_accuracy(drop if mover == chess.WHITE else -drop)
+        loss = losses[i] if losses else (drop if mover == chess.WHITE else -drop)
+        accuracy = move_accuracy(loss)
         weight = max(0.5, min(12.0, _deviation(windows[min(i, len(windows) - 1)])))
         per_side[mover].append((accuracy, weight))
 
