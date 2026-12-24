@@ -14,7 +14,7 @@
 
 - The percentage is now much closer to the one Chess.com shows. Its formula is private, so this one was fitted to real games that were reviewed there. On games it was not fitted to, it is 2.6 points away on average. The old one, from Lichess, was 8.0 points away.
 - A single blunder in an otherwise good game costs less accuracy than before, and many small slips cost more.
-- Games you have already reviewed get the new marks and accuracy when you open this version. Nothing has to be reviewed again.
+- Games you have already reviewed get the new marks and accuracy when you open this version. Only Tricky needs a new review, because it depends on more than what was saved.
 
 ## 3.0.0
 
