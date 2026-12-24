@@ -26,6 +26,23 @@ export function piece(code, className = "") {
   return svg("svg", { class: className, "aria-hidden": "true" }, svg("use", { href: `/web/pieces.svg#${code}` }));
 }
 
+// Line icons, drawn the way Lucide draws them.
+const ICONS = {
+  first: "M17 18l-6-6 6-6M7 6v12",
+  back: "M15 18l-6-6 6-6",
+  forward: "M9 18l6-6-6-6",
+  last: "M7 18l6-6-6-6M17 6v12",
+};
+
+export function icon(name) {
+  return svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[name] }));
+}
+
+// Accuracy is always written with one decimal.
+export function accuracy(value) {
+  return value === null || value === undefined ? "None" : value.toFixed(1);
+}
+
 export function button(label, onclick, props = {}) {
   return el("button", { type: "button", onclick, ...props }, label);
 }

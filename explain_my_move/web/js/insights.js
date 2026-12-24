@@ -1,5 +1,5 @@
 import { get } from "./api.js";
-import { day, el, moveName, plural, svg } from "./dom.js";
+import { accuracy, day, el, moveName, plural, svg } from "./dom.js";
 
 export async function insightsPage() {
   const data = await get("/api/insights");
@@ -22,10 +22,10 @@ export async function insightsPage() {
         el("p", {}, `Based on ${plural(data.games, "game")} and ${plural(data.moves, "move")} of yours.`,
           data.games < 5 && " Add more games for a fairer picture.")),
       el("div", { class: "tiles" },
-        tile(data.accuracy, "Average accuracy"),
+        tile(accuracy(data.accuracy), "Average accuracy"),
         tile(`${score.won ?? 0} / ${score.drawn ?? 0} / ${score.lost ?? 0}`, "Won / drawn / lost"),
-        tile(data.sides.white ?? "-", "Accuracy as White"),
-        tile(data.sides.black ?? "-", "Accuracy as Black")),
+        tile(data.sides.white === null ? "No games" : accuracy(data.sides.white), "Accuracy as White"),
+        tile(data.sides.black === null ? "No games" : accuracy(data.sides.black), "Accuracy as Black")),
       habits(data.habits),
       el("div", { class: "pair" }, trend(data.trend), phases(data.phases)),
       openings(data.openings)),
@@ -55,7 +55,7 @@ function phases(data) {
     el("h2", {}, "Accuracy by phase"),
     el("ul", { class: "phases" }, names.map((name) =>
       el("li", {}, el("span", {}, name),
-        el("div", { class: "bar" }, el("i", { style: `width:${data[name].accuracy}%` }), el("b", {}, String(data[name].accuracy))),
+        el("div", { class: "bar" }, el("i", { style: `width:${data[name].accuracy}%` }), el("b", {}, accuracy(data[name].accuracy))),
         el("small", {}, plural(data[name].moves, "move"))))));
 }
 
@@ -74,7 +74,7 @@ function trend(games) {
   for (let value = low; value <= 100; value += (100 - low) / 2) grid.push(value);
   const tip = el("div", { class: "tip", hidden: true });
   const show = (game, i) => {
-    tip.replaceChildren(el("strong", {}, String(game.accuracy)), `against ${game.opponent}, ${game.result.replace("1/2-1/2", "½-½")}`, el("br"), day(game.played));
+    tip.replaceChildren(el("strong", {}, accuracy(game.accuracy)), `against ${game.opponent}, ${game.result.replace("1/2-1/2", "½-½")}`, el("br"), day(game.played));
     tip.style.left = `${x(i)}%`;
     tip.style.translate = x(i) > 70 ? "-100%" : x(i) > 30 ? "-50%" : "0";
     tip.hidden = false;
@@ -87,7 +87,7 @@ function trend(games) {
         svg("polyline", { points: known.map((g, i) => `${x(i)},${y(g.accuracy)}`).join(" ") })),
       known.map((game, i) => el("a", {
         href: `#/game/${game.id}`, class: "dot", style: `left:${x(i)}%;top:${y(game.accuracy)}%`,
-        "aria-label": `${game.accuracy} against ${game.opponent}, ${day(game.played)}`,
+        "aria-label": `${accuracy(game.accuracy)} against ${game.opponent}, ${day(game.played)}`,
         onpointerenter: () => show(game, i), onpointerleave: hide, onfocus: () => show(game, i), onblur: hide,
       })),
       tip),
@@ -104,5 +104,5 @@ function openings(list) {
       el("thead", {}, el("tr", {}, head.map((h) => el("th", { scope: "col" }, h)))),
       el("tbody", {}, list.map((o) => el("tr", {},
         el("th", { scope: "row" }, o.name), el("td", {}, o.side === "white" ? "White" : "Black"), el("td", {}, String(o.games)),
-        el("td", {}, o.score === null ? "-" : `${o.score}%`), el("td", {}, String(o.accuracy ?? "-"))))))));
+        el("td", {}, o.score === null ? "None" : `${o.score}%`), el("td", {}, accuracy(o.accuracy))))))));
 }

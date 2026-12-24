@@ -69,7 +69,7 @@ export async function newPage(app) {
   const site = el("select", { id: "site" }, el("option", { value: "lichess" }, "Lichess"), el("option", { value: "chess.com" }, "Chess.com"));
   const player = el("input", { id: "player", type: "text", autocomplete: "off", spellcheck: "false", required: true, value: app.settings.names[0] ?? "" });
   const me = el("input", { id: "me", type: "checkbox", checked: true });
-  const find = el("button", { type: "submit", class: "primary" }, "Find games");
+  const find = el("button", { type: "submit" }, "Find games");
   const fetchForm = el(
     "form",
     {

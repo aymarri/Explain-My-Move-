@@ -1,7 +1,7 @@
 import { follow, get, legal, patch, post, remove } from "./api.js";
 import { Board } from "./board.js";
 import { badge, ideasCard, levelChoice, moveCard } from "./card.js";
-import { button, choice, el, moveName, plural } from "./dom.js";
+import { button, choice, accuracy, el, icon, moveName, plural } from "./dom.js";
 import { WinGraph } from "./graph.js";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -23,14 +23,14 @@ export class ReviewPage {
     this.side = el("div", { class: "side-panel" });
     this.list = el("div", { class: "moves" });
     this.progress = el("div", { class: "progress", hidden: true });
-    const step = (label, sign, run) => button(sign, run, { "aria-label": label, title: label });
+    const step = (label, sign, run) => button(icon(sign), run, { "aria-label": label, title: label });
     this.controls = el("div", { class: "controls" }, el(
       "div",
       {},
-      step("First position", "⏮", () => this.go(0)),
-      step("Back", "◀", () => this.step(-1)),
-      step("Forward", "▶", () => this.step(1)),
-      step("Last position", "⏭", () => this.go(this.moves.length)),
+      step("First position", "first", () => this.go(0)),
+      step("Back", "back", () => this.step(-1)),
+      step("Forward", "forward", () => this.step(1)),
+      step("Last position", "last", () => this.go(this.moves.length)),
       button(el("span", {}, "Next key", el("span", { class: "extra" }, " moment")), () => this.nextKey(1), { class: "key", "aria-label": "Next key moment" }),
       button("Best moves", () => this.#showIdeas()),
       button("Flip", () => this.flip(), { title: "Turn the board around" }),
@@ -342,7 +342,7 @@ export class ReviewPage {
       const data = summary[side];
       return el("div", { class: `column ${this.mine === side ? "mine" : ""}` },
         el("h3", {}, el("i", { class: `disc ${side}` }), this.headers[side === "white" ? "White" : "Black"] ?? "?"),
-        el("p", { class: "big" }, data.accuracy === null ? "None" : data.accuracy.toFixed(1), el("small", {}, "accuracy")));
+        el("p", { class: "big" }, accuracy(data.accuracy), el("small", {}, "accuracy")));
     };
     const used = GRADES.filter((g) => summary.white.grades[g] || summary.black.grades[g]);
     const phases = ["Opening", "Middlegame", "Endgame"].filter((p) => summary.white.phases[p] || summary.black.phases[p]);
@@ -420,11 +420,11 @@ export class ReviewPage {
     this.bar.classList.toggle("flipped", this.board.orientation === "black");
     this.bar.setAttribute("aria-label", score ? `${score.words}, ${score.text}` : "Not reviewed yet");
     if (!score) {
-      this.bar.firstChild.style.height = "50%";
+      this.bar.firstChild.style.transform = "scaleY(0.5)";
       this.bar.lastChild.textContent = "";
       return;
     }
-    this.bar.firstChild.style.height = `${score.win}%`;
+    this.bar.firstChild.style.transform = `scaleY(${score.win / 100})`;
     this.bar.lastChild.textContent = short(score);
     this.bar.classList.toggle("white-ahead", score.win >= 50);
   }
@@ -441,11 +441,11 @@ export class ReviewPage {
     const seat = (side) => {
       const name = this.headers[side === "white" ? "White" : "Black"] ?? "?";
       const rating = this.headers[side === "white" ? "WhiteElo" : "BlackElo"];
-      const accuracy = this.summary?.[side].accuracy;
+      const value = this.summary?.[side].accuracy;
       return [
         el("i", { class: `disc ${side}` }), el("b", {}, name), rating && rating !== "?" && el("span", {}, rating),
         this.mine === side && el("span", { class: "you" }, "You"),
-        accuracy != null && el("span", { class: "accuracy" }, `${accuracy.toFixed(1)} accuracy`),
+        value != null && el("span", { class: "accuracy" }, `${accuracy(value)} accuracy`),
       ];
     };
     const low = this.board.orientation;

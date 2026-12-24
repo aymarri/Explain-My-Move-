@@ -149,5 +149,6 @@ Made by Ammar. Released under the [GNU GPL v3](LICENSE).
 - [Stockfish](https://stockfishchess.org) does the chess analysis (GPL v3). It is downloaded, not included.
 - [python-chess](https://github.com/niklasf/python-chess) handles the rules of chess (GPL v3).
 - Chess pieces by [Colin M.L. Burnett](https://en.wikipedia.org/wiki/User:Cburnett) (GPL v2 or later).
+- Button icons follow [Lucide](https://lucide.dev) (ISC).
 - Opening names from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).
 - Test puzzles from the [Lichess open database](https://database.lichess.org) (CC0).

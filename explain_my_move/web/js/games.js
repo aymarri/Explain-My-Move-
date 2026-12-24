@@ -1,5 +1,5 @@
 import { get, remove } from "./api.js";
-import { button, day, el, plural } from "./dom.js";
+import { accuracy, button, day, el, plural } from "./dom.js";
 
 export async function gamesPage(app) {
   const queue = el("section", { class: "queue", "aria-live": "polite" });
@@ -16,13 +16,13 @@ export async function gamesPage(app) {
     list.replaceChildren(
       el("h1", {}, plural(games.length, "reviewed game")),
       el("ul", { class: "game-list" }, games.map((game) => {
-        const accuracy = game.side ? game[`${game.side}_accuracy`] : null;
+        const own = game.side ? game[`${game.side}_accuracy`] : null;
         const facts = [day(game.played), game.opening, `${plural(Math.ceil(game.plies / 2), "move")}`, plural(game.blunders, "blunder")];
         return el("li", {}, el("a", { href: `#/game/${game.id}` },
           el("span", { class: "players" }, player(game, "white"), " against ", player(game, "black")),
           el("span", { class: "result" }, game.result.replace("1/2-1/2", "½-½")),
           el("span", { class: "detail" }, facts.filter(Boolean).join(" · ")),
-          el("span", { class: "score" }, accuracy === null ? `${game.white_accuracy} / ${game.black_accuracy}` : `${accuracy}`, el("small", {}, "accuracy"))));
+          el("span", { class: "score" }, own === null ? `${accuracy(game.white_accuracy)} / ${accuracy(game.black_accuracy)}` : accuracy(own), el("small", {}, "accuracy"))));
       })),
     );
   };
