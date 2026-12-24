@@ -1,11 +1,13 @@
 import chess
 import pytest
 
+from benchmarks import accuracy
 from explain_my_move.scoring import (
     Grade,
     Score,
-    game_accuracy,
     grade_by_loss,
+    is_miss,
+    mean_accuracy,
     move_accuracy,
     win_chance,
 )
@@ -22,7 +24,7 @@ def test_win_chance_is_even_at_zero_and_symmetrical():
 def test_same_pawn_loss_matters_less_when_already_winning():
     # The first version graded both of these the same.
     assert grade_by_loss(Score(cp=900), Score(cp=700), W) is Grade.GOOD
-    assert grade_by_loss(Score(cp=100), Score(cp=-100), W) is Grade.BLUNDER
+    assert grade_by_loss(Score(cp=100), Score(cp=-100), W) is Grade.MISTAKE
 
 
 @pytest.mark.parametrize(
@@ -32,7 +34,8 @@ def test_same_pawn_loss_matters_less_when_already_winning():
         (-40, Grade.GOOD),
         (-60, Grade.INACCURACY),
         (-120, Grade.MISTAKE),
-        (-180, Grade.BLUNDER),
+        (-180, Grade.MISTAKE),
+        (-240, Grade.BLUNDER),
     ],
 )
 def test_grades_from_an_equal_position(after, grade):
@@ -53,6 +56,33 @@ def test_walking_into_mate_and_missing_mate():
     assert grade_by_loss(Score(mate=2), Score(cp=1500), W) is Grade.INACCURACY
 
 
+def test_a_miss_gives_back_what_the_opponent_gave_away():
+    even, won = Score(cp=0), Score(cp=500)
+    # The opponent blundered, and the reply let them off.
+    assert is_miss(Grade.BLUNDER, won, Score(cp=20), W, earlier=even)
+    assert is_miss(Grade.BLUNDER, Score(cp=-500), Score(cp=-20), B, earlier=even)
+    # Ending up worse than before the gift is a plain blunder.
+    assert not is_miss(Grade.BLUNDER, won, Score(cp=-300), W, earlier=even)
+    # So is falling back into a lost position after getting to equality.
+    assert not is_miss(Grade.BLUNDER, even, Score(cp=-500), W, earlier=Score(cp=-500))
+    # And so is losing an advantage that was there all along.
+    assert not is_miss(Grade.BLUNDER, won, even, W, earlier=won)
+    assert not is_miss(Grade.BLUNDER, won, even, W)
+    # Small slips are not misses.
+    assert not is_miss(Grade.INACCURACY, won, Score(cp=400), W, earlier=even)
+
+
+def test_missing_a_mate_is_a_miss_only_while_still_winning():
+    assert is_miss(Grade.BLUNDER, Score(mate=3), Score(cp=600), W)
+    assert not is_miss(Grade.BLUNDER, Score(mate=3), Score(cp=50), W)
+    assert not is_miss(Grade.BLUNDER, Score(mate=3), Score(mate=-2), W)
+
+
+def test_a_score_survives_being_saved():
+    for score in (Score(cp=-37), Score(mate=4), Score(winner=B)):
+        assert Score.from_dict(score.to_dict()) == score
+
+
 def test_score_reads_correctly_for_both_sides():
     score = Score(mate=-3)
     assert score.mate_for(B) == 3
@@ -69,23 +99,35 @@ def test_finished_games_have_a_score():
     assert Score.of_finished_game(stalemate) == Score(cp=0)
 
 
-def test_accuracy():
-    assert move_accuracy(0) == 100
-    assert move_accuracy(10) > move_accuracy(20) > move_accuracy(60) >= 0
-    perfect = game_accuracy([50, 50, 50, 50, 50])
-    assert perfect[W] == perfect[B] == 100
-    one_blunder = game_accuracy([50, 50, 50, 20, 20])
-    assert one_blunder[W] < 90 and one_blunder[B] == 100
+def test_accuracy_of_a_move():
+    even = Score(cp=0)
+    assert move_accuracy(even, even, W) == 100
+    assert move_accuracy(even, Score(cp=40), W) == 100  # the engine changed its mind
+    slip, mistake, blunder = (move_accuracy(even, Score(cp=cp), W) for cp in (-30, -150, -600))
+    assert 100 > slip > 80 > mistake > blunder > 0
+    assert move_accuracy(even, Score(cp=150), B) == mistake
+    # Two pawns matter less when a queen ahead.
+    assert move_accuracy(Score(cp=900), Score(cp=700), W) > mistake
 
 
-def test_accuracy_of_part_of_a_game():
-    chances = [50, 50, 50, 20, 20, 20, 20]
-    whole = game_accuracy(chances)[W]
-    assert game_accuracy(chances, only={0, 1})[W] == 100
-    assert game_accuracy(chances, only={2, 3})[W] < whole
-    assert game_accuracy(chances, only={1})[W] is None
+def test_accuracy_of_a_game():
+    assert mean_accuracy([]) is None
+    assert mean_accuracy([100.0, 100.0]) == 100
+    one_blunder = mean_accuracy([100.0] * 9 + [5.0])
+    assert one_blunder < 90.5 - 5  # it weighs more than in a plain average
+    assert one_blunder > 50
 
 
-def test_playing_the_best_move_never_costs_accuracy():
-    # The engine changing its mind after a perfect move is not the player's fault.
-    assert game_accuracy([90, 70, 70], losses=[0.0, 0.0])[W] == 100
+def test_a_better_move_never_lowers_accuracy():
+    for others in ([10.0] * 6, [100.0] * 6, [0.0, 60.0, 100.0]):
+        results = [mean_accuracy([*others, value]) for value in range(0, 101, 10)]
+        assert results == sorted(results)
+
+
+def test_accuracy_is_close_to_chess_com():
+    """On real games that were not used to choose the numbers."""
+    games = accuracy.load(fit=False)
+    found = accuracy.differences(games)
+    assert len(found) >= 80
+    assert accuracy.average_error(games) < 4
+    assert abs(sum(found) / len(found)) < 1.5

@@ -44,15 +44,29 @@ A bad move gets the reason it is bad first. The compliments it might also deserv
 
 When nothing concrete was lost, the app says so and shows what the better move does. Roughly a quarter of the mistakes in real games end up here. Inventing a reason would look better and teach something false.
 
-## Grades and accuracy
+## Marks and accuracy
 
-Losing a pawn matters in an equal game and hardly at all when a queen ahead. Scores are therefore turned into winning chances first, with the curve Lichess fitted to real games. A move is an inaccuracy, mistake or blunder when it costs 5, 10 or 15 percentage points.
+Losing a pawn matters in an equal game and hardly at all when a queen ahead. Scores are therefore turned into winning chances first, with the curve Lichess fitted to real games.
 
-Other thresholds were tried on 194,973 moves from games that Lichess had analysed. They fitted slightly differently but not better in a way worth explaining, so the published ones stayed. 93.4% of moves get the same mark. Nearly every difference is between two neighbouring marks: the two agree on whether a move was an error at all about 99.8% of the time.
+**The marks** are the ones most players know from Chess.com, with [the limits it publishes](https://support.chess.com/en/articles/8572705-how-are-moves-classified-what-is-a-blunder-or-brilliant-etc): a move is excellent up to 2 percentage points, good up to 5, an inaccuracy up to 10, a mistake up to 20 and a blunder from there. Versions 2 and 3 used the Lichess limits, which call a move a blunder from 15. The rest is judged by rules:
 
-Accuracy uses the published Lichess formula, with one change: a move costs only what it lost compared with the engine's best move in that position. Otherwise a player who finds the best move can lose accuracy because the engine changed its mind one move later.
+- **Brilliant** needs a real sacrifice that is also one of the best moves, in a game that was not simply won anyway.
+- **Great** is the only move that holds the position together, unless it was obvious.
+- **Miss** needs a chance: the opponent's last move gave you an advantage, or you had a forced checkmate. The move lets it go and does no other harm. If it leaves you worse off than before the chance came, it is a mistake or a blunder.
+- **Tricky** is a good move or an inaccuracy with only one good answer, and not an obvious one. Any other answer has to be a mistake that leaves the player who set the problem better off than the best move would have.
+- **Theory** is an opening move that leads to a position in the opening list. A move that costs 10 points or more is called a mistake even if it has a name.
 
-**Brilliant** needs a real sacrifice that is also the best move and was not simply winning anyway. **Great** is the only move that holds the position together.
+Chess.com also looks at the rating of the players. It does not say how, so this app marks everyone the same way. A few marks will therefore differ.
+
+**Accuracy** was the Lichess formula until version 3.1. Players compare it with the number Chess.com shows, and against that it was off by 8.0 points on average. Chess.com does not publish its formula, but it does publish the accuracy of every game that was reviewed there. So 200 reviewed games, by players rated from 100 to 2800, were analysed again with this app, and the formula was fitted to them.
+
+About twenty shapes of formula were compared. The chosen one has two parts. Each move loses accuracy with the winning chances it gave away, slowly at first and then quickly. The moves are then combined with a power mean, which leans towards the weakest ones. A plain average was much worse: it hides three blunders behind forty easy moves. Several others fitted about as well. This one is among the simplest, and unlike some of them it can never lower the total for a better move.
+
+More was tried and made no difference: leaving out opening theory, and correcting for the rating of the player. One thing did help. For the marks, an advantage of ten pawns is as good as a forced checkmate. For accuracy it is not, because Chess.com still takes a little off for letting the checkmate go.
+
+The four numbers in the formula come from 120 of the games. On the other 80, `benchmarks/accuracy.py` finds an average difference of 2.6 points, and half of the players are within 1.8. On 40 more games, looked at only after everything was decided, it was 2.4, and the quick setting did as well as the standard one. It will not reach zero: Chess.com runs its own engine at its own settings, so the two do not always agree on what the best move was.
+
+A move costs only what it lost compared with the engine's best move in that position. Otherwise a player who finds the best move could lose accuracy because the engine changed its mind one move later.
 
 ## The engine
 
@@ -64,7 +78,7 @@ The download comes from the official Stockfish release. Its SHA-256 fingerprint 
 
 Version 1 used Tkinter. Version 2 is a page served by the app to your own computer, because a board with arrows, dragging, keyboard control, dark mode and screen reader labels is what browsers are good at. There is no framework and no build step: the files in `web/` are what the browser runs.
 
-The colours are quiet on purpose: neutral surfaces, one green, and strong colour only where it means something. The loudest thing on the page is the mark next to a move. It is the sign a player would write on a score sheet, and it looks the same on the board, in the explanation, in the summary and in the help.
+The colours are quiet on purpose: neutral surfaces, one green, and strong colour only where it means something. The loudest thing on the page is the mark next to a move. It looks the same on the board, in the explanation, in the lists and in the help. The icons are drawn for this app (`web/marks.svg`): the signs and colours follow Chess.com because players already know them, but its artwork is its own.
 
 A local server can be reached by any page open in the same browser, so it refuses requests with another site's address, accepts only JSON for changes, and listens only on `127.0.0.1`. Text from games is never inserted as HTML.
 
@@ -95,4 +109,5 @@ Skipping a position, or playing the same mistake again, is not counted as an ans
 ## Where the data comes from
 
 - `tests/data/puzzles.csv`: 6,000 puzzles from the Lichess open database. They were set aside at the start and used only to measure. The rules were tuned on different puzzles.
+- `tests/data/accuracy.jsonl`: scores of 200 games reviewed on Chess.com, with the accuracy it gave, from its [public data](https://www.chess.com/news/view/published-data-api). Only numbers were kept, no names and no moves.
 - The grades benchmark uses games from the same database. They are too large to include, so `benchmarks/grades.py` takes a file you download.

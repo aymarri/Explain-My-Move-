@@ -129,7 +129,7 @@ def test_the_key_capture_of_a_longer_line_is_named():
 
 
 def test_both_levels_are_always_written():
-    result = said(chess.STARTING_FEN, "e4", Grade.BOOK, ("e4 e5", 30), ("e5 Nf3", 30)).to_dict()
+    result = said(chess.STARTING_FEN, "e4", Grade.THEORY, ("e4 e5", 30), ("e5 Nf3", 30)).to_dict()
     for point in result["points"]:
         assert point["text"]["beginner"] and point["text"]["intermediate"]
 

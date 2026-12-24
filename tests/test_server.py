@@ -1,12 +1,14 @@
 import mimetypes
 import threading
 import time
+from dataclasses import replace
 
 import pytest
 
 from explain_my_move.engine import EngineMissing
 from explain_my_move.explain import Line
-from explain_my_move.scoring import Score
+from explain_my_move.review import judge_move
+from explain_my_move.scoring import Grade, Score
 from explain_my_move.server import Visitors, create_app
 from tests.test_review import FOOLS_MATE
 
@@ -122,6 +124,18 @@ def test_practice_answers(client, engines):
     assert solved["solved"] is True and solved["plan"]["days"] == 1
     again = client.post("/api/practice", json={**body, "move": "d2d4", "first": False}).json
     assert again["plan"] is None  # only the first answer counts
+
+
+@pytest.mark.parametrize("loss, solved", [(3.0, True), (8.0, False)])
+def test_a_tricky_inaccuracy_does_not_solve_a_puzzle(client, monkeypatch, loss, solved):
+    game_id = review(client, side="white")
+
+    def judge(*lines):
+        return replace(judge_move(*lines), grade=Grade.TRICKY, loss=loss)
+
+    monkeypatch.setattr("explain_my_move.server.judge_move", judge)
+    body = {"game_id": game_id, "ply": 3, "move": "e2e4"}
+    assert client.post("/api/practice", json=body).json["solved"] is solved
 
 
 def test_giving_up_in_practice_shows_what_happened(client, engines):

@@ -16,6 +16,7 @@ pytest.importorskip("playwright")
 from playwright.sync_api import Error, expect, sync_playwright
 from werkzeug.serving import make_server
 
+from explain_my_move.scoring import Grade
 from explain_my_move.server import create_app
 from tests.test_review import FOOLS_MATE
 from tests.test_server import FakeEngines
@@ -187,12 +188,16 @@ def test_finishing_a_review_keeps_your_place(page):
     expect(page.locator(".move-card h2")).to_have_text("1...e5")
 
 
-def test_a_weak_move_is_stamped_on_the_board(page):
+def test_every_move_is_marked_on_the_board(page):
     review(page)
-    for _ in range(3):
-        page.keyboard.press("ArrowRight")
     stamp = page.locator(".board .stamp")
-    expect(stamp).to_have_text("??")
+    page.keyboard.press("ArrowRight")
+    expect(stamp.locator("use")).to_have_attribute("href", "/web/marks.svg#Theory")
+    expect(page.locator(".move-card .badge")).to_have_text("Theory")
+    expect(page.locator(".move-card .opening")).to_have_text("Barnes Opening")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    expect(stamp.locator("use")).to_have_attribute("href", "/web/marks.svg#Blunder")
     # It sits on the top right corner of g4, where the pawn went.
     x, y = square(page, "g4")
     size = page.locator(".board").bounding_box()["width"] / 8
@@ -201,6 +206,8 @@ def test_a_weak_move_is_stamped_on_the_board(page):
     assert abs(box["y"] + box["height"] / 2 - (y - size / 2)) < size / 4
     page.keyboard.press("Home")
     expect(stamp).to_have_count(0)
+    # The list shows the opening moves and the blunder too.
+    expect(page.locator(".moves .stamp")).to_have_count(3)
 
 
 def test_the_game_plays_by_itself_until_a_key_is_pressed(page):
@@ -358,7 +365,12 @@ def test_a_name_is_saved_however_the_settings_are_closed(page):
 def test_help_opens_with_a_key(page):
     expect(page.locator(".paste")).to_be_visible()
     page.keyboard.press("?")
-    expect(page.locator("#help")).to_contain_text("What the grades mean")
+    expect(page.locator("#help")).to_contain_text("What the marks mean")
+    # Every mark has a line and an icon that is really in the picture file.
+    used = page.locator("#help .stamp use").evaluate_all("uses => uses.map(u => u.href.baseVal)")
+    drawn = page.evaluate("fetch('/web/marks.svg').then(r => r.text())")
+    assert [u.split("#")[1] for u in used] == [grade.value for grade in Grade]
+    assert all(f'id="{grade.value}"' in drawn for grade in Grade)
     page.keyboard.press("Escape")
     expect(page.locator("#help")).to_be_hidden()
 

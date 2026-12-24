@@ -5,7 +5,7 @@ Raw engine scores are a poor way to judge a move. Dropping from +9 to +7 loses
 200 and can lose the game. So everything here is first turned into a winning
 chance between 0 and 100, using the curve Lichess fitted to real games:
 
-    win% = 50 + 50 * (2 / (1 + exp(-0.00368208 * centipawns)) - 1)
+    win% = 100 / (1 + exp(-0.00368208 * centipawns))
 
 A move is then graded by how much winning chance it gave away.
 """
@@ -13,6 +13,7 @@ A move is then graded by how much winning chance it gave away.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -47,6 +48,12 @@ class Score:
         if board.is_checkmate():
             return cls(winner=not board.turn)
         return cls(cp=0)
+
+    @classmethod
+    def from_dict(cls, saved: dict) -> Score:
+        """The opposite of `to_dict`."""
+        winner = saved["winner"]
+        return cls(saved["cp"], saved["mate"], None if winner is None else winner == "white")
 
     def mate_for(self, color: chess.Color) -> int | None:
         """Moves until `color` gives mate, 0 if mate is on the board, else None."""
@@ -112,7 +119,7 @@ def color_name(color: chess.Color) -> str:
 
 
 def win_chance(centipawns: float) -> float:
-    return 50 + 50 * (2 / (1 + math.exp(-0.00368208 * centipawns)) - 1)
+    return 100 / (1 + math.exp(-0.00368208 * centipawns))
 
 
 class Grade(StrEnum):
@@ -123,18 +130,25 @@ class Grade(StrEnum):
     BEST = "Best"
     EXCELLENT = "Excellent"
     GOOD = "Good"
-    BOOK = "Book"
+    TRICKY = "Tricky"
+    THEORY = "Theory"
     FORCED = "Forced"
     INACCURACY = "Inaccuracy"
     MISTAKE = "Mistake"
+    MISS = "Miss"
     BLUNDER = "Blunder"
 
     @property
     def is_bad(self) -> bool:
-        return self in (Grade.INACCURACY, Grade.MISTAKE, Grade.BLUNDER)
+        return self in (Grade.INACCURACY, Grade.MISTAKE, Grade.MISS, Grade.BLUNDER)
+
+    @property
+    def is_serious(self) -> bool:
+        return self in (Grade.MISTAKE, Grade.MISS, Grade.BLUNDER)
 
     @property
     def symbol(self) -> str:
+        """The sign for score sheets, where a miss is written like any other mistake."""
         return _SYMBOLS.get(self, "")
 
     @property
@@ -146,24 +160,30 @@ class Grade(StrEnum):
 _SYMBOLS = {
     Grade.BRILLIANT: "!!",
     Grade.GREAT: "!",
+    Grade.TRICKY: "!?",
     Grade.INACCURACY: "?!",
     Grade.MISTAKE: "?",
+    Grade.MISS: "?",
     Grade.BLUNDER: "??",
 }
 _NAGS = {
     Grade.GREAT: 1,
     Grade.MISTAKE: 2,
+    Grade.MISS: 2,
     Grade.BRILLIANT: 3,
     Grade.BLUNDER: 4,
+    Grade.TRICKY: 5,
     Grade.INACCURACY: 6,
 }
 
-# Winning chance lost, in percentage points. The first three limits are the ones
-# in the Lichess source code (0.1, 0.2 and 0.3 on its scale from -1 to 1).
+# Winning chance lost, in percentage points. These are the limits Chess.com gives
+# for its marks (0.02, 0.05, 0.10 and 0.20 expected points).
+EXCELLENT_LOSS = 2.0
 INACCURACY_LOSS = 5.0
 MISTAKE_LOSS = 10.0
-BLUNDER_LOSS = 15.0
-EXCELLENT_LOSS = 2.0
+BLUNDER_LOSS = 20.0
+# Winning chance from which a position counts as a chance to win, about a pawn ahead.
+PROMISING = 60.0
 
 
 def grade_by_loss(before: Score, after: Score, mover: chess.Color) -> Grade:
@@ -204,66 +224,66 @@ def grade_by_loss(before: Score, after: Score, mover: chess.Color) -> Grade:
     return Grade.EXCELLENT
 
 
+def is_miss(
+    grade: Grade, before: Score, after: Score, mover: chess.Color, earlier: Score | None = None
+) -> bool:
+    """Whether a weak move wasted a chance and did no other harm.
+
+    `earlier` is the score before the opponent's last move. If that move was a
+    mistake that gave the mover an advantage, a miss hands it back: the mover is
+    about where they were before. Letting a forced mate go is a miss too, as long as
+    the mover is still winning.
+    """
+    if not grade.is_serious or after.mate_for(not mover) is not None:
+        return False
+    now = after.win_chance(mover)
+    if before.mate_for(mover) is not None and win_loss(before, after, mover) < BLUNDER_LOSS:
+        return True
+    if earlier is None:
+        return False
+    then, chance = earlier.win_chance(mover), before.win_chance(mover)
+    offered = chance >= PROMISING and chance - then >= MISTAKE_LOSS
+    return offered and now >= then - INACCURACY_LOSS
+
+
 def win_loss(before: Score, after: Score, mover: chess.Color) -> float:
     """Winning chance given away by a move. Never negative."""
     return max(0.0, before.win_chance(mover) - after.win_chance(mover))
 
 
-def move_accuracy(loss: float) -> float:
-    """Accuracy of one move from 0 to 100, on the Lichess curve."""
-    if loss <= 0:
-        return 100.0
-    value = 103.1668100711649 * math.exp(-0.04354415386753951 * loss) - 3.166924740191411
-    return max(0.0, min(100.0, value + 1))
+# How accuracy is worked out. Chess.com does not publish its formula, so these four
+# numbers were fitted to the accuracy it gave in real games. benchmarks/accuracy.py
+# measures how close they come, and fits them again with --fit.
+ACCURACY_CURVE = 0.00296
+ACCURACY_DROP = 0.0381
+ACCURACY_BEND = 1.487
+ACCURACY_MEAN = 0.367
 
 
-def game_accuracy(
-    win_chances: list[float],
-    first_to_move: chess.Color = chess.WHITE,
-    losses: list[float] | None = None,
-    only: set[int] | None = None,
-) -> dict:
-    """Accuracy of each side over a whole game, computed the way Lichess does.
+def move_accuracy(before: Score, after: Score, mover: chess.Color) -> float:
+    """Accuracy of one move from 0 to 100, for a move that was not the best one."""
+    loss = _expected(before, mover) - _expected(after, mover)
+    return 100 * math.exp(-ACCURACY_DROP * max(0.0, loss) ** ACCURACY_BEND)
 
-    `win_chances` holds White's winning chance in every position, starting with
-    the one before the first move. Moves played in sharp, swinging positions
-    count for more, and the harmonic mean stops a few blunders from hiding
-    behind a long run of easy moves.
 
-    `losses` can give what each move cost. Without it the cost is the drop in
-    winning chance, which also counts the times the engine changed its mind.
+def _expected(score: Score, color: chess.Color) -> float:
+    """Winning chance for accuracy only.
 
-    `only` limits the result to some of the moves (by index), such as one phase.
+    It rises more slowly than the usual one and has no limit at ten pawns, so
+    throwing away a forced mate in a won game still costs a little.
     """
-    result = {chess.WHITE: None, chess.BLACK: None}
-    moves = len(win_chances) - 1
-    if moves < 1:
-        return result
-
-    window = max(2, min(8, moves // 10))
-    window = min(window, len(win_chances))
-    windows = [win_chances[:window]] * (window - 2)
-    windows += [win_chances[i : i + window] for i in range(len(win_chances) - window + 1)]
-
-    per_side: dict[chess.Color, list[tuple[float, float]]] = {chess.WHITE: [], chess.BLACK: []}
-    for i in range(moves):
-        if only is not None and i not in only:
-            continue
-        mover = first_to_move if i % 2 == 0 else not first_to_move
-        drop = win_chances[i] - win_chances[i + 1]
-        loss = losses[i] if losses else (drop if mover == chess.WHITE else -drop)
-        accuracy = move_accuracy(loss)
-        weight = max(0.5, min(12.0, _deviation(windows[min(i, len(windows) - 1)])))
-        per_side[mover].append((accuracy, weight))
-
-    for color, entries in per_side.items():
-        if entries:
-            weighted = sum(a * w for a, w in entries) / sum(w for _, w in entries)
-            harmonic = len(entries) / sum(1 / max(a, 0.01) for a, _ in entries)
-            result[color] = round((weighted + harmonic) / 2, 1)
-    return result
+    if score.cp is None:
+        return 100.0 if score.mate_for(color) is not None else 0.0
+    return 100 / (1 + math.exp(-ACCURACY_CURVE * (score.cp if color else -score.cp)))
 
 
-def _deviation(values: list[float]) -> float:
-    mean = sum(values) / len(values)
-    return math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))
+def mean_accuracy(moves: Iterable[float]) -> float | None:
+    """Accuracy over several moves.
+
+    A plain average hides three blunders behind forty easy moves. This one, a power
+    mean, leans towards the weakest moves without letting a single one decide.
+    """
+    values = [max(1.0, value) ** ACCURACY_MEAN for value in moves]
+    if not values:
+        return None
+    return round((sum(values) / len(values)) ** (1 / ACCURACY_MEAN), 1)

@@ -5,6 +5,10 @@
 The file needs games with [%eval ...] comments, as found in the exports on
 https://database.lichess.org. We grade every move from the evaluations in the
 file and compare with the ?!, ? and ?? marks Lichess put there.
+
+Lichess calls a move a blunder from 15 points of winning chances and we do from 20,
+so some of its ?? are a ? here. Use games from recent years: Lichess marked older ones
+by other rules.
 """
 
 from __future__ import annotations

@@ -6,6 +6,7 @@ import io
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 import chess
 import chess.pgn
@@ -17,16 +18,17 @@ from .openings import in_book, opening_name
 from .points import side
 from .scoring import (
     MISTAKE_LOSS,
+    PROMISING,
     Grade,
     Score,
-    game_accuracy,
     grade_by_loss,
+    is_miss,
+    mean_accuracy,
     move_accuracy,
     win_loss,
 )
 from .tactics import find_motifs
 
-START_WIN_CHANCE = Score(cp=15).win_chance(chess.WHITE)
 PHASES = ("Opening", "Middlegame", "Endgame")
 
 
@@ -49,6 +51,7 @@ class MoveReview:
     score: Score
     best_score: Score
     loss: float
+    accuracy: float
     best_uci: str | None
     explanation: Explanation
     phase: str = PHASES[0]
@@ -70,7 +73,7 @@ class MoveReview:
             "score": self.score.to_dict(),
             "best_score": self.best_score.to_dict(),
             "loss": round(self.loss, 1),
-            "accuracy": round(move_accuracy(self.loss), 1),
+            "accuracy": round(self.accuracy, 1),
             "best_uci": self.best_uci,
             "phase": self.phase,
             "opening": list(self.opening) if self.opening else None,
@@ -158,9 +161,17 @@ def position_problem(board: chess.Board) -> str | None:
 
 
 def judge_move(
-    before: chess.Board, move: chess.Move, best_lines: list[Line], after_lines: list[Line]
+    before: chess.Board,
+    move: chess.Move,
+    best_lines: list[Line],
+    after_lines: list[Line],
+    earlier: Score | None = None,
 ) -> MoveReview:
-    """Grades and explains one move from the engine's view before and after it."""
+    """Grades and explains one move from the engine's view before and after it.
+
+    `earlier` is the score before the opponent's last move, if there was one. It
+    tells a missed chance from a plain mistake.
+    """
     mover = before.turn
     after = before.copy()
     after.push(move)
@@ -168,12 +179,15 @@ def judge_move(
     best_move = best.moves[0] if best.moves else None
     if best_move == move:
         # Same move, so any difference is only the engine seeing one move further.
-        loss = 0.0
+        loss, accuracy = 0.0, 100.0
         grade = Grade.BEST
     else:
         loss = win_loss(best.score, played.score, mover)
+        accuracy = move_accuracy(best.score, played.score, mover)
         grade = grade_by_loss(best.score, played.score, mover)
-    grade = _refine(grade, before, after, move, best_lines, played, loss)
+        if is_miss(grade, best.score, played.score, mover, earlier):
+            grade = Grade.MISS
+    grade = _refine(grade, before, after, move, best_lines, after_lines, loss)
     return MoveReview(
         ply=len(before.move_stack) + 1,
         number=before.fullmove_number,
@@ -186,6 +200,7 @@ def judge_move(
         score=played.score,
         best_score=best.score,
         loss=loss,
+        accuracy=accuracy,
         best_uci=best_move.uci() if best_move else None,
         explanation=explain(before, move, grade, best, played),
         opening=opening_name(after),
@@ -198,7 +213,7 @@ def _refine(
     after: chess.Board,
     move: chess.Move,
     best_lines: list[Line],
-    played: Line,
+    after_lines: list[Line],
     loss: float,
 ) -> Grade:
     """Adds the grades that depend on more than the score."""
@@ -207,10 +222,12 @@ def _refine(
     if after.is_checkmate():
         return Grade.BEST  # some short mates are in the opening list too
     if loss < MISTAKE_LOSS and in_book(after):
-        return Grade.BOOK
+        return Grade.THEORY
+    if grade in (Grade.GOOD, Grade.INACCURACY) and _is_tricky(after, best_lines[0], after_lines):
+        return Grade.TRICKY
     if grade not in (Grade.BEST, Grade.EXCELLENT):
         return grade
-    if _is_brilliant(before, after, move, best_lines, played):
+    if _is_brilliant(before, after, move, best_lines, after_lines[0]):
         return Grade.BRILLIANT
     if grade is Grade.BEST and _is_only_move(before, move, best_lines):
         return Grade.GREAT
@@ -242,6 +259,21 @@ def _is_brilliant(
         return True
     change, steps = settled_material(before, [move, *played.moves], mover)
     return change < 0 or steps >= 5 or played.score.mate_for(mover) is not None
+
+
+def _is_tricky(after: chess.Board, best: Line, replies: list[Line]) -> bool:
+    """Not the best move, but only one reply holds, and it is not an obvious one.
+
+    Any other reply has to leave the mover better, and at least as well off
+    as the best move would have.
+    """
+    if len(replies) < 2 or after.legal_moves.count() < 3:
+        return False
+    mover = not after.turn
+    otherwise = replies[1].score.win_chance(mover)
+    if otherwise < max(PROMISING, best.score.win_chance(mover)):
+        return False
+    return _is_only_move(after, replies[0].moves[0], replies)
 
 
 def _is_only_move(before: chess.Board, move: chess.Move, best_lines: list[Line]) -> bool:
@@ -279,14 +311,15 @@ def review_game(
 
     results = analyse_all(boards)
     lines = next(results)
+    earlier = None
     phase = PHASES[0]
     for board, move, clock in zip(boards, moves, think_times(game)):
         next_lines = next(results)
-        review = judge_move(board, move, lines, next_lines)
+        review = judge_move(board, move, lines, next_lines, earlier)
         phase = review.phase = game_phase(board, phase)
         review.clock = clock
         yield review
-        lines = next_lines
+        earlier, lines = lines[0].score, next_lines
 
 
 def game_phase(board: chess.Board, current: str = PHASES[0]) -> str:
@@ -311,43 +344,71 @@ def summarise(review: GameReview) -> dict:
     moves = review.moves
     if not moves:
         return {}
-    wins = [START_WIN_CHANCE if review.start_fen == chess.STARTING_FEN else None]
-    if wins[0] is None:
-        wins[0] = moves[0].best_score.win_chance(chess.WHITE)
-    wins += [m.score.win_chance(chess.WHITE) for m in moves]
-    losses = [m.loss for m in moves]
-    accuracy = game_accuracy(wins, moves[0].color, losses)
-    by_phase = {
-        phase: game_accuracy(
-            wins, moves[0].color, losses, {i for i, m in enumerate(moves) if m.phase == phase}
-        )
-        for phase in PHASES
-    }
-
-    players = {}
-    for color in (chess.WHITE, chess.BLACK):
-        own = [m for m in moves if m.color == color]
-        players[side(color).lower()] = {
-            "accuracy": accuracy[color],
-            "moves": len(own),
-            "grades": dict(Counter(m.grade.value for m in own)),
-            "phases": {p: a[color] for p, a in by_phase.items() if a[color] is not None},
-            "themes": dict(
-                Counter(m.explanation.theme for m in own if m.grade.is_bad).most_common()
-            ),
-        }
-
     named = [m.opening for m in moves if m.opening]
-    left_book = next((m for m in moves if m.grade is not Grade.BOOK), None)
+    left_book = next((m for m in moves if m.grade is not Grade.THEORY), None)
+    players = _players(moves)
+    for color in (chess.WHITE, chess.BLACK):
+        players[side(color).lower()]["themes"] = dict(
+            Counter(
+                m.explanation.theme for m in moves if m.color == color and m.grade.is_bad
+            ).most_common()
+        )
     return {
         "white": players["white"],
         "black": players["black"],
         "opening": list(named[-1]) if named else None,
         "left_book_ply": left_book.ply if left_book and named else None,
-        "win_chances": [round(w, 1) for w in wins],
         "key_plies": [m.ply for m in key_moments(moves)],
         "story": tell_story(review),
     }
+
+
+def _players(moves: list[MoveReview]) -> dict[str, dict]:
+    """Accuracy and grade counts of each side."""
+    players = {}
+    for color in (chess.WHITE, chess.BLACK):
+        own = [m for m in moves if m.color == color]
+        phases = {p: mean_accuracy(m.accuracy for m in own if m.phase == p) for p in PHASES}
+        players[side(color).lower()] = {
+            "accuracy": mean_accuracy(m.accuracy for m in own),
+            "moves": len(own),
+            "grades": dict(Counter(m.grade.value for m in own)),
+            "phases": {phase: value for phase, value in phases.items() if value is not None},
+        }
+    return players
+
+
+def rescore(saved: dict) -> dict:
+    """Brings a review saved by an older version up to today's marks and accuracy.
+
+    Everything needed is in the saved scores, so the engine is not used again. What
+    depends on more than the scores, such as a brilliant move, stays as it was.
+    """
+    moves, earlier = [], None
+    for move in saved["moves"]:
+        mover = move["color"] == "white"
+        before, after = Score.from_dict(move["best_score"]), Score.from_dict(move["score"])
+        grade = Grade("Theory" if move["grade"] == "Book" else move["grade"])
+        if grade.is_bad:
+            grade = grade_by_loss(before, after, mover)
+            if is_miss(grade, before, after, mover, earlier):
+                grade = Grade.MISS
+        best = move["uci"] == move["best_uci"]
+        accuracy = 100.0 if best else move_accuracy(before, after, mover)
+        move.update(
+            grade=grade.value,
+            symbol=grade.symbol,
+            bad=grade.is_bad,
+            accuracy=round(accuracy, 1),
+        )
+        moves.append(
+            SimpleNamespace(color=mover, phase=move["phase"], grade=grade, accuracy=accuracy)
+        )
+        earlier = before
+    if moves:
+        for name, player in _players(moves).items():
+            saved["summary"][name].update(player)
+    return saved
 
 
 def key_moments(moves: list[MoveReview], limit: int = 5) -> list[MoveReview]:
@@ -363,7 +424,7 @@ def tell_story(review: GameReview) -> str:
     winner = _winner(review)
     worst = max(moves, key=lambda m: m.loss)
     # Losing a forced mate can be a blunder without costing much winning chance.
-    serious = any(m.grade in (Grade.MISTAKE, Grade.BLUNDER) for m in moves)
+    serious = any(m.grade.is_serious for m in moves)
     if worst.loss < MISTAKE_LOSS and not serious:
         return "A clean game. Neither side made a serious mistake."
     if winner is None:

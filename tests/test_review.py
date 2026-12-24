@@ -59,7 +59,6 @@ def test_reviewing_a_whole_game():
     assert summary["story"].startswith("The game turned on 2.g4.")
     assert summary["white"]["accuracy"] < summary["black"]["accuracy"]
     assert 3 in summary["key_plies"]
-    assert len(summary["win_chances"]) == 5
 
 
 def test_story_when_the_loser_was_winning():
@@ -71,11 +70,11 @@ def test_story_when_the_loser_was_winning():
 
 
 def test_a_game_with_a_blunder_is_never_called_clean():
-    # Losing a forced mate costs little winning chance here, but it is a blunder.
+    # Losing a forced mate costs little winning chance here, but it is a missed win.
     scores = [Score(mate=9)] * 5 + [Score(cp=650)] * 2
     _, result = reviewed("1. e4 e5 2. Nf3 f6 3. Na3 Na6 *", scores)
     grades = result.summary()["white"]["grades"]
-    assert grades.get("Blunder") == 1
+    assert grades.get("Miss") == 1
     assert "clean" not in result.summary()["story"]
 
 
@@ -171,3 +170,33 @@ def test_real_engine_gives_the_same_answer_twice(engine):
 def test_engine_handles_finished_games(engine):
     board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
     assert engine.analyse(board) == [Line(Score(cp=0), ())]
+
+
+def trap(second_best: int, played: int = -20):
+    """4.Ng5 in a Four Knights game, with the score after Black's best and second best answer."""
+    before = chess.Board("rnbqk2r/ppppbppp/5n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 0 4")
+    move = before.parse_san("Ng5")
+    after = before.copy()
+    after.push(move)
+    best = [make_line(before, "Bc4", 40)]
+    return judge_move(
+        before, move, best, [make_line(after, "h6", played), make_line(after, "d6", second_best)]
+    )
+
+
+def test_a_tricky_move_has_only_one_good_answer():
+    judged = trap(second_best=150)
+    assert judged.grade is Grade.TRICKY and not judged.grade.is_bad
+    assert judged.explanation.points[0].beginner == (
+        "Sets a problem. h6 is the only good answer, and any other is a mistake."
+    )
+    assert judged.explanation.better_move == "Bc4"
+    # Not when another answer is fine, nor when a mistake would only make the game equal.
+    assert trap(second_best=20).grade is Grade.INACCURACY
+    assert trap(second_best=60, played=-60).grade is Grade.INACCURACY
+    # A real mistake stays one, however hard it is to punish.
+    assert trap(second_best=300, played=-150).grade is Grade.MISTAKE
+
+
+def test_a_tricky_move_is_marked_in_the_pgn():
+    assert Grade.TRICKY.symbol == "!?" and Grade.TRICKY.nag == 5

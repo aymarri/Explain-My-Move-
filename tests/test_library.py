@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from datetime import date, timedelta
 
@@ -155,6 +156,32 @@ def test_a_library_from_an_older_version_still_opens(tmp_path):
     add(library, white="Ann Two")
     assert len(library.games()) == 2
     assert library.insights()["games"] == 2
+    library.close()
+
+
+def test_reviews_from_before_the_new_marks_are_brought_up_to_date(tmp_path):
+    file = tmp_path / "library.db"
+    library = Library(file)
+    game_id = add(library)
+    fresh = library.game(game_id)
+    old = json.loads(json.dumps(fresh["review"]))
+    for move in old["moves"]:
+        move["grade"] = {"Theory": "Book"}.get(move["grade"], move["grade"])
+        move["accuracy"] = 1.0
+    for side in ("white", "black"):
+        old["summary"][side] |= {"accuracy": 1.0, "grades": {}, "phases": {}}
+    library._db.execute(
+        "UPDATE games SET review = ?, white_accuracy = 1, black_accuracy = 1", (json.dumps(old),)
+    )
+    library._db.execute("UPDATE moves SET grade = 'Book', accuracy = 1")
+    library._db.execute("PRAGMA user_version = 0")
+    library._db.commit()
+    library.close()
+
+    library = Library(file)
+    assert library.game(game_id) == fresh
+    grades = {row["grade"] for row in library._all("SELECT grade FROM moves")}
+    assert grades == {m["grade"] for m in fresh["review"]["moves"]}
     library.close()
 
 

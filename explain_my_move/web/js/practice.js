@@ -130,7 +130,7 @@ export class PracticePage {
         fen: move.fen_after,
         last: [move.uci.slice(0, 2), move.uci.slice(2, 4)],
         squares: main?.squares, arrows: main?.arrows, tone: main?.tone,
-        mark: move.symbol && { square: move.uci.slice(2, 4), grade: move.grade, symbol: move.symbol },
+        mark: { square: move.uci.slice(2, 4), grade: move.grade },
       });
     };
     const best = move.best_uci && [move.best_uci.slice(0, 2), move.best_uci.slice(2, 4)];

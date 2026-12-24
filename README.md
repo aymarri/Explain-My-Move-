@@ -13,7 +13,7 @@ Everything runs on your own computer. No account, no subscription, no limit on g
 
 ## What it does
 
-- **Reviews whole games.** Paste a PGN or a Lichess link, open a file, or fetch your recent games from Lichess or Chess.com. Every move gets a grade and a reason, and each reason is drawn on the board.
+- **Reviews whole games.** Paste a PGN or a Lichess link, open a file, or fetch your recent games from Lichess or Chess.com. Every move gets a mark and a reason, and each reason is drawn on the board. The marks are the ones you may know from Chess.com, from Brilliant to Blunder, with Theory for known opening moves.
 - **Sums up the game.** See where it turned, how accurate each player was, and the moments worth another look.
 - **Answers "what if?"** Drag any piece at any point to try your own idea and hear what is right or wrong with it. You can also set up a position by hand.
 - **Turns your mistakes into practice.** Positions you got wrong come back as puzzles. Solve one and it returns after 1, 3, 7, 16 and then 35 days. You can also go through the mistakes of a single game.
@@ -25,7 +25,7 @@ Everything runs on your own computer. No account, no subscription, no limit on g
 
 | The whole game at a glance | The best moves in any position |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/summary-dark.png"><img alt="A game summary with the turning point, both players' accuracy, a count of each grade and the key moments" src="docs/images/summary-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ideas-dark.png"><img alt="The three best moves in a position, each with its winning chances and a reason" src="docs/images/ideas-light.png"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/summary-dark.png"><img alt="A game summary with the turning point, both players' accuracy, a count of each mark and the key moments" src="docs/images/summary-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ideas-dark.png"><img alt="The three best moves in a position, each with its winning chances and a reason" src="docs/images/ideas-light.png"></picture> |
 | **Practice from your own mistakes** | **Insights across all your games** |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/practice-dark.png"><img alt="A solved practice position. Rad1 is the best move because it lines the rook up on the d-file" src="docs/images/practice-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/insights-dark.png"><img alt="Insights, with the habit that costs the most winning chances first" src="docs/images/insights-light.png"></picture> |
 
@@ -98,7 +98,7 @@ explain-my-move move start e4
 | F | Turn the board around |
 | Esc | Leave your own line and go back to the game |
 | H | Hint, in Practice |
-| ? | Help, with what the grades mean |
+| ? | Help, with what the marks mean |
 
 Hold the right mouse button to draw an arrow, or right click a square to circle it.
 
@@ -121,7 +121,9 @@ Language models are fluent about chess but often wrong. In [one published test](
 
 Version 1 found more pins and free pieces because it reported them nearly everywhere: three of its four forks were not forks. Version 2 says less and is right far more often.
 
-**Are the grades fair?** Moves are graded by how much they cost in winning chances, with the thresholds and accuracy formula [Lichess publishes](https://lichess.org/page/accuracy). Over 194,973 moves from real games, given the same engine scores, the grades match Lichess for 93.4% of moves.
+**Are the marks fair?** Moves are marked by how much they cost in winning chances, with [the limits Chess.com publishes](https://support.chess.com/en/articles/8572705-how-are-moves-classified-what-is-a-blunder-or-brilliant-etc).
+
+**Is the accuracy right?** There is no official accuracy in chess: every site has its own formula. Most players compare with Chess.com, so this one was fitted to real games that Chess.com reviewed. On games kept apart for measuring, it is 2.6 points away on average, and within 5 points for 86% of players. The Lichess formula used before was 8.0 points away. `benchmarks/accuracy.py` repeats the measurement.
 
 ## Limits
 
@@ -134,7 +136,7 @@ Version 1 found more pins and free pieces because it reported them nearly everyw
 | File | Job |
 |---|---|
 | `engine.py` | Runs Stockfish. Searches a fixed number of positions, so the same game always gets the same review |
-| `scoring.py` | Turns engine scores into winning chances, grades and accuracy |
+| `scoring.py` | Turns engine scores into winning chances, marks and accuracy |
 | `exchange.py` | Works out who wins a series of captures on a square |
 | `tactics.py` | Finds forks, pins, skewers and other tactics, and proves they win something |
 | `strategy.py` | Development, king safety, pawns and piece activity |

@@ -32,7 +32,8 @@ export function moveCard(app, move, hooks, { tag = null } = {}) {
     "article",
     { class: `card move-card ${move.bad ? "bad" : ""}`, "aria-live": "polite" },
     tag && el("p", { class: "tag" }, tag),
-    el("header", {}, el("h2", {}, moveName(move)), badge(move)),
+    el("header", {}, el("h2", {}, moveName(move)), badge(move.grade)),
+    move.grade === "Theory" && move.opening && el("p", { class: "opening" }, move.opening[1]),
     el("p", { class: "standing" }, standing(move)),
     move.clock?.spent != null &&
       el("p", { class: "standing" }, `Took ${duration(move.clock.spent)}, with ${clock(move.clock.left)} left on the clock.`),
@@ -72,7 +73,7 @@ export function moveCard(app, move, hooks, { tag = null } = {}) {
 
 function standing(move) {
   const words = `${move.score.words}.`;
-  if (!move.bad) return words;
+  if (!move.bad && move.grade !== "Tricky") return words;
   const own = (score) => Math.round(move.color === "white" ? score.win : 100 - score.win);
   const [before, after] = [own(move.best_score), own(move.score)];
   const side = move.color === "white" ? "White" : "Black";

@@ -45,6 +45,7 @@ from .review import (
     read_position,
     review_game,
 )
+from .scoring import INACCURACY_LOSS, Grade
 from .settings import CHOICES, Settings, data_folder
 from .updates import PAGE as RELEASES
 from .updates import newer_version
@@ -589,7 +590,10 @@ def create_app(
         if move.uci() == original["uci"]:
             return jsonify(repeated=True)  # a slip, not an answer, so it does not count
         judged = _judge(before, move)
+        # A tricky move can still be an inaccuracy, and here the task is to do better.
         solved = not judged.grade.is_bad
+        if judged.grade is Grade.TRICKY:
+            solved = judged.loss < INACCURACY_LOSS
         plan = None
         if body.get("first", True):
             plan = library.practised(game_id, ply, solved)

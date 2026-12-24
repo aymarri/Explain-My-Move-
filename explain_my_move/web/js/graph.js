@@ -1,4 +1,5 @@
 import { el, moveName, svg } from "./dom.js";
+import { isNotable, stamp } from "./grades.js";
 
 // The win-chance graph under the board. Everything below the line is White's
 // share, everything above it is Black's.
@@ -55,7 +56,7 @@ export class WinGraph {
     this.area.setAttribute("d", `${edge}L${x(wins.length - 1)} 100L0 100Z`);
     this.dots.replaceChildren(
       ...moves
-        .filter((m) => m.symbol && m.grade !== "Inaccuracy")
+        .filter(isNotable)
         .map((m) => el("i", { class: `dot g-${m.grade}`, style: `left:${x(m.ply)}%;top:${100 - m.score.win}%` })),
     );
   }
@@ -84,7 +85,7 @@ export class WinGraph {
     if (!move) return;
     this.tip.replaceChildren(
       el("strong", {}, `White ${Math.round(move.score.win)}%`),
-      `${moveName(move)}${move.symbol} ${move.grade}`,
+      `${moveName(move)} `, stamp(move.grade), ` ${move.grade}`,
     );
     const left = (ply / this.total) * 100;
     this.tip.style.left = `${left}%`;

@@ -29,12 +29,12 @@ export function summaryCard(page, actions) {
       el("h3", {}, "Key moments"),
       el("ul", { class: "key-moments" }, summary.key_plies.map((ply) => {
         const move = moves[ply - 1];
-        return el("li", {}, button([el("b", {}, moveName(move)), badge(move), el("span", {}, move.explanation.points[0]?.label)], () => page.go(ply)));
+        return el("li", {}, button([el("b", {}, moveName(move)), badge(move.grade), el("span", {}, move.explanation.points[0]?.label)], () => page.go(ply)));
       }))),
     actions.practise && el("div", { class: "actions" }, actions.practise),
     el("table", {},
       el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "White"), el("th", { scope: "col" }, "Moves"), el("th", { scope: "col" }, "Black"))),
-      el("tbody", {}, used.map(([grade, symbol]) => row(badge({ grade, symbol }), count("white", grade), count("black", grade)))),
+      el("tbody", {}, used.map(([grade]) => row(badge(grade), count("white", grade), count("black", grade)))),
       el("thead", {}, el("tr", {}, el("th"), el("th", { scope: "col" }, "Accuracy by phase"), el("th"))),
       el("tbody", {}, phases.map((phase) => row(phase, share("white", phase), share("black", phase))))),
     el("div", { class: "whose" }, el("span", {}, "You played"),

@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.1.0
+
+**The marks you know from Chess.com**
+
+- Every move now has an icon, on the board and next to the explanation: Brilliant, Great, Best, Excellent, Good, Tricky, Theory, Forced, Inaccuracy, Mistake, Miss and Blunder. They were drawn for this app, with the signs and colours most players already know.
+- Theory: opening moves that are known theory say so, with the name of the opening, and are marked in the list of moves.
+- Miss is new. It is for letting a chance go: your opponent made a mistake and you did not punish it, or you had a forced checkmate and only kept a winning position.
+- Tricky is new too, and Chess.com only added it this month. It is a good move or an inaccuracy that your opponent can answer in just one way, when that answer is hard to see. The explanation names it.
+- The limits are the ones Chess.com publishes. A move is now a blunder when it costs 20 points of winning chances instead of 15.
+
+**Accuracy**
+
+- The percentage is now much closer to the one Chess.com shows. Its formula is private, so this one was fitted to real games that were reviewed there. On games it was not fitted to, it is 2.6 points away on average. The old one, from Lichess, was 8.0 points away.
+- A single blunder in an otherwise good game costs less accuracy than before, and many small slips cost more.
+- Games you have already reviewed get the new marks and accuracy when you open this version. Nothing has to be reviewed again.
+
 ## 3.0.0
 
 **A proper Windows app**

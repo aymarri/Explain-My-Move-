@@ -92,8 +92,11 @@ def explain(
     best_move = best.moves[0] if best.moves else None
 
     if not grade.is_bad:
-        result.points = merits(before, move, played, grade)[:MAX_POINTS]
-        if best_move and best_move != move and grade is Grade.GOOD:
+        points = merits(before, move, played, grade)
+        if grade is Grade.TRICKY:
+            points.insert(0, _tricky(before, move, played.moves[0]))
+        result.points = points[:MAX_POINTS]
+        if best_move and best_move != move and grade in (Grade.GOOD, Grade.TRICKY):
             result.better_move = before.san(best_move)
             result.better_line = san_line(before, best.moves)
             result.better_points = merits(before, best_move, _after_first(best))[:1]
@@ -260,6 +263,17 @@ def _only_move() -> Point:
         "The only legal move.",
         10,
         INFO,
+    )
+
+
+def _tricky(before: chess.Board, move: chess.Move, answer: chess.Move) -> Point:
+    name = _push(before, move).san(answer)
+    return Point(
+        "tricky",
+        "Hard to answer",
+        f"Sets a problem. {name} is the only good answer, and any other is a mistake.",
+        f"Hard to meet. Only {name} is good, and anything else is a mistake.",
+        100,
     )
 
 

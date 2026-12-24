@@ -16,10 +16,10 @@ const KEYS = [
 export function helpPanel(close) {
   return el("div", {},
     el("h2", { tabindex: "-1" }, "Help"),
-    el("h3", {}, "What the grades mean"),
-    el("table", { class: "grades" }, el("tbody", {}, GRADES.map(([grade, symbol, meaning]) =>
-      el("tr", {}, el("th", { scope: "row" }, badge({ grade, symbol })), el("td", {}, meaning))))),
-    el("p", { class: "standing" }, "Points are percentage points of your winning chances. Missing or allowing a forced checkmate counts as a blunder, or as less when the game was already decided."),
+    el("h3", {}, "What the marks mean"),
+    el("table", { class: "grades" }, el("tbody", {}, GRADES.map(([grade, meaning]) =>
+      el("tr", {}, el("th", { scope: "row" }, badge(grade)), el("td", {}, meaning))))),
+    el("p", { class: "standing" }, "Points are percentage points of your winning chances. Allowing a forced checkmate counts as a blunder, or as less when the game was already lost."),
     el("h3", {}, "On the board"),
     el("p", { class: "standing" }, "Play any move to ask about it. Point at a sentence to see on the board what it is about. Hold the right mouse button to draw arrows, or right click a square to circle it."),
     el("h3", {}, "Keys"),

@@ -16,6 +16,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .habits import habit_of
+from .review import rescore
+from .scoring import mean_accuracy
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS games (
@@ -76,7 +78,11 @@ INTERVALS = (0, 1, 3, 7, 16, 35)
 # Positions that were already this lost teach nothing, so they are not practised.
 HOPELESS = 15.0
 
-SERIOUS = ("Mistake", "Blunder")
+# Goes up when marks or accuracy are worked out differently. Reviews saved under a
+# lower number are brought up to date when the file is opened.
+SCORING = 1
+
+SERIOUS = ("Mistake", "Miss", "Blunder")
 # How much of the starting time was left, from plenty to almost none.
 TIME_LEFT = (
     ("More than half your time", 0.5, 1.0),
@@ -88,7 +94,7 @@ _PRACTICE = """
     FROM moves m
     JOIN games g ON g.id = m.game_id AND g.side = m.side
     LEFT JOIN practice p ON p.game_id = m.game_id AND p.ply = m.ply
-    WHERE m.grade IN ('Mistake', 'Blunder') AND m.chance >= :hopeless
+    WHERE m.grade IN ('Mistake', 'Miss', 'Blunder') AND m.chance >= :hopeless
 """
 
 
@@ -145,10 +151,7 @@ class Library:
                 f"{changes}, side = COALESCE(excluded.side, games.side) RETURNING id",
                 values,
             ).fetchone()["id"]
-            self._db.execute("DELETE FROM moves WHERE game_id = ?", (game_id,))
-            rows = [_move_row(game_id, move) for move in moves]
-            names, slots = ", ".join(rows[0]), ", ".join(f":{name}" for name in rows[0])
-            self._db.executemany(f"INSERT INTO moves ({names}) VALUES ({slots})", rows)
+            _save_moves(self._db, game_id, moves)
         return game_id
 
     def known(self, keys: list[str]) -> dict[str, int]:
@@ -278,7 +281,7 @@ class Library:
                     {
                         "name": name,
                         "moves": len(group),
-                        "accuracy": _mean([row["accuracy"] for row in group]),
+                        "accuracy": mean_accuracy(row["accuracy"] for row in group),
                         "serious": serious,
                     }
                 )
@@ -370,10 +373,36 @@ def _open(file: Path | str) -> sqlite3.Connection:
             for name in _NEW_COLUMNS:
                 if name not in there:
                     db.execute(f"ALTER TABLE moves ADD COLUMN {name} REAL")
+            if db.execute("PRAGMA user_version").fetchone()[0] < SCORING:
+                _update_scores(db)
+                db.execute(f"PRAGMA user_version = {SCORING}")
     except sqlite3.Error:
         db.close()
         raise
     return db
+
+
+def _save_moves(db: sqlite3.Connection, game_id: int, moves: list[dict]) -> None:
+    db.execute("DELETE FROM moves WHERE game_id = ?", (game_id,))
+    rows = [_move_row(game_id, move) for move in moves]
+    names, slots = ", ".join(rows[0]), ", ".join(f":{name}" for name in rows[0])
+    db.executemany(f"INSERT INTO moves ({names}) VALUES ({slots})", rows)
+
+
+def _update_scores(db: sqlite3.Connection) -> None:
+    """Gives every saved game today's marks and accuracy."""
+    for (game_id,) in db.execute("SELECT id FROM games").fetchall():
+        text = db.execute("SELECT review FROM games WHERE id = ?", (game_id,)).fetchone()[0]
+        try:
+            review = rescore(json.loads(text))
+            accuracy = [review["summary"][side]["accuracy"] for side in ("white", "black")]
+        except (KeyError, TypeError, ValueError):
+            continue  # one odd review must not keep the app from starting
+        db.execute(
+            "UPDATE games SET review = ?, white_accuracy = ?, black_accuracy = ? WHERE id = ?",
+            (json.dumps(review), *accuracy, game_id),
+        )
+        _save_moves(db, game_id, review["moves"])
 
 
 def game_key(headers: dict, start_fen: str, moves: list[str]) -> str:

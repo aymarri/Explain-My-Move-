@@ -2,6 +2,7 @@ import { follow, get, legal, patch, post, remove } from "./api.js";
 import { Board } from "./board.js";
 import { copyPosition, ideasCard, levelChoice, moveCard } from "./card.js";
 import { button, accuracy, clock, el, icon, moveName, plural, result } from "./dom.js";
+import { isListed, stamp } from "./grades.js";
 import { WinGraph } from "./graph.js";
 import { playSound } from "./sound.js";
 import { practiseLink, summaryCard } from "./summary.js";
@@ -358,7 +359,7 @@ export class ReviewPage {
       squares: main?.squares,
       arrows: main?.arrows,
       tone: main?.tone,
-      mark: move?.symbol && { square: move.uci.slice(2, 4), grade: move.grade, symbol: move.symbol },
+      mark: move?.grade && { square: move.uci.slice(2, 4), grade: move.grade },
     });
     legal(fen).then((moves) => this.board.allow(fen, moves), (error) => this.app.fail(error));
   }
@@ -441,7 +442,7 @@ export class ReviewPage {
   // Mistakes worth practising. The same rule as in library.py.
   #practisable() {
     const chance = (m) => (m.color === "white" ? m.best_score.win : 100 - m.best_score.win);
-    return this.moves.filter((m) => m.color === this.mine && ["Mistake", "Blunder"].includes(m.grade) && chance(m) >= 15).length;
+    return this.moves.filter((m) => m.color === this.mine && ["Mistake", "Miss", "Blunder"].includes(m.grade) && chance(m) >= 15).length;
   }
 
   async #setSide(side) {
@@ -534,7 +535,7 @@ export class ReviewPage {
         rows.push(el("li", {}, el("span", {}, `${move.number}.`), move.color === "black" && el("span", { class: "gap" }, "...")));
       }
       rows.at(-1).append(
-        button([move.san, move.symbol && el("i", { class: `g-${move.grade}` }, move.symbol)], () => this.go(move.ply), {
+        button([move.san, move.grade && isListed(move) && stamp(move.grade)], () => this.go(move.ply), {
           "data-ply": String(move.ply),
           title: move.grade,
         }),

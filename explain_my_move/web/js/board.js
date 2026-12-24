@@ -65,7 +65,7 @@ export class Board {
   }
 
   // Shows a position. Everything not given is cleared. `mark` is the grade
-  // stamped on the square a piece went to: { square, grade, symbol }.
+  // stamped on the square a piece went to: { square, grade }.
   show({ fen, last = null, check = null, squares = [], arrows = [], tone = "good", mark = null }) {
     if (this.view?.fen !== fen) this.drawn = [];
     this.view = { fen, last, check, squares, arrows, tone, mark };
@@ -191,9 +191,9 @@ export class Board {
   #drawStamp() {
     this.stamps.replaceChildren();
     const { mark } = this.view;
-    if (!mark?.symbol) return;
+    if (!mark) return;
     const [x, y] = this.#spot(mark.square);
-    const node = stamp(mark.grade, mark.symbol);
+    const node = stamp(mark.grade);
     node.style.left = `${Math.min((x + 1) * 12.5 - 2.9, 94.6)}%`;
     node.style.top = `${Math.max(y * 12.5 - 2, 0.4)}%`;
     this.stamps.append(node);

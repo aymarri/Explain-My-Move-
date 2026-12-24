@@ -23,9 +23,12 @@
   --g-great: light-dark(#2563b8, #7fb0f2);
   --g-best: light-dark(#1c7a4d, #62c398);
   --g-fine: light-dark(#4f7356, #9dbda3);
+  --g-tricky: light-dark(#7a45b0, #c3a0ee);
+  --g-theory: light-dark(#8a5a24, #d9b184);
   --g-neutral: light-dark(#6a6f5d, #a9ad9a);
   --g-inaccuracy: light-dark(#8a6400, #e2b542);
   --g-mistake: light-dark(#b9500f, #f0975a);
+  --g-miss: light-dark(#c03d52, #f58c97);
   --g-blunder: light-dark(#c2372f, #f08478);
   --white-share: light-dark(#f7f8f4, #d3dacf);
   --black-share: light-dark(#3b443e, #2a322d);
@@ -163,7 +166,6 @@ main { max-width: 1320px; margin: 0 auto; padding: 0.5rem 1.5rem 3rem; }
 /* Board */
 
 .board {
-  container-type: inline-size;
   position: relative;
   flex: 1;
   aspect-ratio: 1;
@@ -193,7 +195,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 0.5rem 1.5rem 3rem; }
 .arrows path.info { fill: #40508a; }
 .arrows path.own { fill: var(--own); }
 .arrows circle.own { fill: none; stroke: var(--own); stroke-width: 0.07; opacity: 0.9; }
-.board .stamp { position: absolute; width: 4.8%; height: 4.8%; font-size: 2.6cqw; box-shadow: 0 0 0 1.5px #fff; }
+.board .stamp { position: absolute; width: 5.4%; height: 5.4%; box-shadow: 0 0 0 1.5px #fff; }
 .placing { cursor: copy; }
 .letters { font-size: clamp(9px, 1.1vw, 12px); font-weight: 600; line-height: 1; color: color-mix(in srgb, var(--square-dark) 45%, #000); }
 .letters span { position: absolute; padding: 3px 4px; }
@@ -265,25 +267,24 @@ main { max-width: 1320px; margin: 0 auto; padding: 0.5rem 1.5rem 3rem; }
 .g-Great { color: var(--g-great); }
 .g-Best { color: var(--g-best); }
 .g-Excellent, .g-Good { color: var(--g-fine); }
-.g-Book, .g-Forced { color: var(--g-neutral); }
+.g-Tricky { color: var(--g-tricky); }
+.g-Theory { color: var(--g-theory); }
+.g-Forced { color: var(--g-neutral); }
 .g-Inaccuracy { color: var(--g-inaccuracy); }
 .g-Mistake { color: var(--g-mistake); }
+.g-Miss { color: var(--g-miss); }
 .g-Blunder { color: var(--g-blunder); }
 
-/* The mark a player would write next to the move. Its colours do not change with
-   the theme, because it is stamped on the board and has to read the same there. */
-.stamp { flex: none; display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--stamp); color: #fff; font-size: 0.8125rem; font-style: normal; font-weight: 600; line-height: 1; }
-.s-Brilliant { --stamp: #0a7d80; }
-.s-Great { --stamp: #2563b8; }
-.s-Inaccuracy { --stamp: #8a6400; }
-.s-Mistake { --stamp: #b9500f; }
-.s-Blunder { --stamp: #c2372f; }
+/* The marks themselves are in marks.svg. Their colours do not change with the theme,
+   because they are stamped on the board and have to read the same there. */
+.stamp { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; }
 
-.badge { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: 0.9375rem; white-space: nowrap; }
+.badge { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: 0.9375rem; vertical-align: middle; white-space: nowrap; }
 .move-card header, .ideas header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .move-card h2 { font-size: 1.5rem; }
 .move-card header .badge { font-size: 1.125rem; }
 .move-card .standing { font-size: 0.9375rem; }
+.move-card .opening { font-weight: 500; }
 .move-card > .points { margin-top: 0.75rem; }
 .points { display: grid; }
 .points li { position: relative; padding: 0.25rem 0.75rem 0.25rem 1.75rem; border-radius: 8px; cursor: default; }
@@ -320,7 +321,8 @@ main { max-width: 1320px; margin: 0 auto; padding: 0.5rem 1.5rem 3rem; }
 .moves button { justify-content: flex-start; min-height: 2rem; padding: 0.125rem 0.5rem; border: 0; border-radius: 6px; background: none; font-weight: 500; }
 .moves button:hover { background: var(--sunk); }
 .moves button[aria-current] { background: var(--step); }
-.moves i { font-style: normal; font-weight: 600; }
+.moves .stamp { width: 1.125rem; height: 1.125rem; stroke: none; }
+.tip .stamp { width: 1rem; height: 1rem; vertical-align: -0.1875rem; }
 
 .overview .story { margin: 0.375rem 0 1rem; font-size: 1.125rem; line-height: 1.45; }
 .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
@@ -333,6 +335,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 0.5rem 1.5rem 3rem; }
 .overview section { margin-top: 1.25rem; }
 .overview table { width: 100%; margin: 1.25rem 0 1rem; border-collapse: collapse; }
 .overview th, .overview td { padding: 0.25rem; text-align: center; font-weight: 400; }
+.overview th .badge { width: 7rem; }
 .overview td { width: 4.5rem; font-variant-numeric: tabular-nums; }
 .overview thead th { padding-top: 0.5rem; color: var(--ink-2); font-size: 0.875rem; }
 .overview tbody tr { border-top: 1px solid var(--line); }
@@ -465,7 +468,7 @@ dialog h3 { margin-top: 1.25rem; }
 dialog table { margin-top: 0.5rem; border-collapse: collapse; }
 dialog th, dialog td { padding: 0.25rem 1.25rem 0.25rem 0; text-align: left; font-weight: 400; }
 .grades th { min-width: 9rem; }
-.grades .badge:not(:has(.stamp)) { padding-left: 2rem; }
+.grades th, .grades td { vertical-align: middle; }
 .keys th { min-width: 9rem; }
 kbd { display: inline-block; min-width: 1.75rem; padding: 0 0.375rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--sunk); font: inherit; font-size: 0.875rem; text-align: center; }
 

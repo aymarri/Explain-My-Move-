@@ -43,6 +43,7 @@ _NAGS = {
     "?": chess.pgn.NAG_MISTAKE,
     "!!": chess.pgn.NAG_BRILLIANT_MOVE,
     "??": chess.pgn.NAG_BLUNDER,
+    "!?": chess.pgn.NAG_SPECULATIVE_MOVE,
     "?!": chess.pgn.NAG_DUBIOUS_MOVE,
 }
 
