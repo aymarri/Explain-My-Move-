@@ -221,6 +221,7 @@ def game_accuracy(
     win_chances: list[float],
     first_to_move: chess.Color = chess.WHITE,
     losses: list[float] | None = None,
+    only: set[int] | None = None,
 ) -> dict:
     """Accuracy of each side over a whole game, computed the way Lichess does.
 
@@ -231,6 +232,8 @@ def game_accuracy(
 
     `losses` can give what each move cost. Without it the cost is the drop in
     winning chance, which also counts the times the engine changed its mind.
+
+    `only` limits the result to some of the moves (by index), such as one phase.
     """
     result = {chess.WHITE: None, chess.BLACK: None}
     moves = len(win_chances) - 1
@@ -244,6 +247,8 @@ def game_accuracy(
 
     per_side: dict[chess.Color, list[tuple[float, float]]] = {chess.WHITE: [], chess.BLACK: []}
     for i in range(moves):
+        if only is not None and i not in only:
+            continue
         mover = first_to_move if i % 2 == 0 else not first_to_move
         drop = win_chances[i] - win_chances[i + 1]
         loss = losses[i] if losses else (drop if mover == chess.WHITE else -drop)

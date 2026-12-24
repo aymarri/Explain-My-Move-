@@ -190,7 +190,8 @@ class Library:
             dict(r)
             for r in self._all(
                 "SELECT id, played, white, black, result, opening, side, white_accuracy, "
-                "black_accuracy FROM games WHERE side IS NOT NULL ORDER BY played, id"
+                "black_accuracy, json_extract(review, '$.summary.' || side || '.phases') AS phases "
+                "FROM games WHERE side IS NOT NULL ORDER BY played, id"
             )
         ]
         total = self._all("SELECT COUNT(*) AS n FROM games")[0]["n"]
@@ -198,8 +199,8 @@ class Library:
             return {"games": 0, "saved": total}
         own = "FROM moves m JOIN games g ON g.id = m.game_id AND g.side = m.side"
         grades = self._all(f"SELECT m.grade, COUNT(*) AS n {own} GROUP BY m.grade")
-        phases = self._all(
-            f"SELECT m.phase, AVG(m.accuracy) AS accuracy, COUNT(*) AS moves {own} GROUP BY m.phase"
+        played = self._all(
+            f"SELECT m.game_id, m.phase, COUNT(*) AS n {own} GROUP BY m.game_id, m.phase"
         )
         mistakes = self._all(
             f"SELECT m.*, g.white, g.black, g.played {own} WHERE m.bad ORDER BY m.loss DESC"
@@ -227,10 +228,7 @@ class Library:
                 side: _mean([g["accuracy"] for g in games if g["side"] == side])
                 for side in ("white", "black")
             },
-            "phases": {
-                r["phase"]: {"accuracy": round(r["accuracy"], 1), "moves": r["moves"]}
-                for r in phases
-            },
+            "phases": _phases(games, played),
             "grades": {r["grade"]: r["n"] for r in grades},
             "habits": _habits(mistakes),
             "openings": _openings(games),
@@ -327,6 +325,19 @@ def _points(result: str, side: str) -> float | None:
     if result not in ("1-0", "0-1"):
         return None
     return float((result == "1-0") == (side == "white"))
+
+
+def _phases(games: list[dict], played: list) -> dict[str, dict]:
+    """Accuracy in each phase, where a game counts by how many moves it had there."""
+    accuracy = {game["id"]: json.loads(game["phases"] or "{}") for game in games}
+    totals: dict[str, list[float]] = {}
+    for row in played:
+        value = accuracy[row["game_id"]].get(row["phase"])
+        if value is not None:
+            total = totals.setdefault(row["phase"], [0.0, 0])
+            total[0] += value * row["n"]
+            total[1] += row["n"]
+    return {p: {"accuracy": round(s / n, 1), "moves": n} for p, (s, n) in totals.items()}
 
 
 def _habits(mistakes: list[sqlite3.Row], examples: int = 3) -> list[dict]:

@@ -73,6 +73,8 @@ def test_insights(library):
     data = library.insights()
     assert data["games"] == 2 and data["score"] == {"lost": 2}
     assert [t["played"] for t in data["trend"]] == ["2026-01-05", "2026-01-06"]
+    one_game = library.game(1)["review"]["summary"]["white"]["phases"]["Opening"]
+    assert data["phases"] == {"Opening": {"accuracy": one_game, "moves": 4}}
     assert data["habits"][0]["key"] == "checkmates"
     assert data["habits"][0]["examples"][0]["san"] == "g4"
     assert sum(h["share"] for h in data["habits"]) in range(98, 103)

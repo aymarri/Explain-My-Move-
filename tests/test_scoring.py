@@ -78,6 +78,14 @@ def test_accuracy():
     assert one_blunder[W] < 90 and one_blunder[B] == 100
 
 
+def test_accuracy_of_part_of_a_game():
+    chances = [50, 50, 50, 20, 20, 20, 20]
+    whole = game_accuracy(chances)[W]
+    assert game_accuracy(chances, only={0, 1})[W] == 100
+    assert game_accuracy(chances, only={2, 3})[W] < whole
+    assert game_accuracy(chances, only={1})[W] is None
+
+
 def test_playing_the_best_move_never_costs_accuracy():
     # The engine changing its mind after a perfect move is not the player's fault.
     assert game_accuracy([90, 70, 70], losses=[0.0, 0.0])[W] == 100

@@ -279,21 +279,23 @@ def summarise(review: GameReview) -> dict:
     if wins[0] is None:
         wins[0] = moves[0].best_score.win_chance(chess.WHITE)
     wins += [m.score.win_chance(chess.WHITE) for m in moves]
-    accuracy = game_accuracy(wins, moves[0].color, [m.loss for m in moves])
+    losses = [m.loss for m in moves]
+    accuracy = game_accuracy(wins, moves[0].color, losses)
+    by_phase = {
+        phase: game_accuracy(
+            wins, moves[0].color, losses, {i for i, m in enumerate(moves) if m.phase == phase}
+        )
+        for phase in PHASES
+    }
 
     players = {}
     for color in (chess.WHITE, chess.BLACK):
         own = [m for m in moves if m.color == color]
-        phases = {}
-        for phase in PHASES:
-            part = [move_accuracy(m.loss) for m in own if m.phase == phase]
-            if part:
-                phases[phase] = round(sum(part) / len(part), 1)
         players[side(color).lower()] = {
             "accuracy": accuracy[color],
             "moves": len(own),
             "grades": dict(Counter(m.grade.value for m in own)),
-            "phases": phases,
+            "phases": {p: a[color] for p, a in by_phase.items() if a[color] is not None},
             "themes": dict(
                 Counter(m.explanation.theme for m in own if m.grade.is_bad).most_common()
             ),
