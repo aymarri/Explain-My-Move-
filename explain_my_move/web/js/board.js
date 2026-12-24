@@ -1,4 +1,5 @@
 import { button, el, piece, svg } from "./dom.js";
+import { stamp } from "./grades.js";
 
 const FILES = "abcdefgh";
 const PROMOTIONS = [["q", "Queen"], ["n", "Knight"], ["r", "Rook"], ["b", "Bishop"]];
@@ -20,43 +21,63 @@ export function readFen(fen) {
   return pieces;
 }
 
+// Whether a text is a position rather than a game.
+export function isFen(text) {
+  const rows = text.trim().split(/\s+/)[0].split("/");
+  return rows.length === 8 && rows.every((row) =>
+    /^[pnbrqkPNBRQK1-8]+$/.test(row) && [...row].reduce((sum, c) => sum + (Number(c) || 1), 0) === 8);
+}
+
 // A chess board. It draws a position and reports moves the user makes, and
 // leaves all rules to the server.
+//
+// The setup page gives `edit` instead of `onmove`: { place(square), move(from,
+// to), remove(square), holding() }. Pieces then go anywhere.
 export class Board {
-  constructor({ onmove } = {}) {
+  constructor({ onmove, edit = null } = {}) {
     this.onmove = onmove;
+    this.edit = edit;
     this.orientation = "white";
     this.targets = {};
     this.pieces = new Map();
     this.selected = null;
+    this.drawn = []; // arrows and circles the user drew: [from, to]
     this.squares = el("div", { class: "layer" });
     const dark = [];
     for (let i = 0; i < 64; i += 1) if ((i + (i >> 3)) % 2) dark.push(`M${i % 8} ${i >> 3}h1v1h-1z`);
     const pattern = svg("svg", { class: "layer pattern", viewBox: "0 0 8 8", "aria-hidden": "true" }, svg("path", { d: dark.join("") }));
     this.figures = el("div", { class: "layer figures" });
     this.drawing = svg("svg", { class: "layer arrows", viewBox: "0 0 8 8", "aria-hidden": "true" });
+    this.stamps = el("div", { class: "layer" });
     this.letters = el("div", { class: "layer letters", "aria-hidden": "true" });
     this.node = el(
       "div",
       { class: "board", role: "img", "aria-label": "Chess board" },
-      pattern, this.squares, this.letters, this.figures, this.drawing,
+      pattern, this.squares, this.letters, this.figures, this.drawing, this.stamps,
     );
     this.node.addEventListener("pointerdown", (event) => this.#press(event));
     this.node.addEventListener("pointermove", (event) => this.#drag(event));
     this.node.addEventListener("pointerup", (event) => this.#release(event));
     this.node.addEventListener("pointercancel", () => this.#dropBack());
+    // The right button draws, so the usual menu would only be in the way.
+    this.node.addEventListener("contextmenu", (event) => event.preventDefault());
     this.#drawLetters();
   }
 
-  // Shows a position. Everything not given is cleared.
-  show({ fen, last = null, check = null, squares = [], arrows = [], tone = "good" }) {
-    this.view = { fen, last, check, squares, arrows, tone };
+  // Shows a position. Everything not given is cleared. `mark` is the grade
+  // stamped on the square a piece went to: { square, grade, symbol }.
+  show({ fen, last = null, check = null, squares = [], arrows = [], tone = "good", mark = null }) {
+    if (this.view?.fen !== fen) this.drawn = [];
+    this.view = { fen, last, check, squares, arrows, tone, mark };
     this.targets = {};
     this.selected = null;
+    this.pressed = null; // the position can change while a piece is being dragged
+    this.sketching = null;
     this.#closePicker();
     this.#place(readFen(fen));
     this.#mark();
     this.#drawArrows();
+    this.#drawStamp();
     this.node.setAttribute("aria-label", describe(this.pieces, fen));
   }
 
@@ -83,6 +104,7 @@ export class Board {
     if (this.view) {
       this.#mark();
       this.#drawArrows();
+      this.#drawStamp();
     }
   }
 
@@ -157,7 +179,24 @@ export class Board {
       ...this.view.arrows
         .filter(([from, to]) => from !== to)
         .map(([from, to]) => svg("path", { class: this.view.tone, d: this.#arrow(from, to) })),
+      ...this.drawn.map(([from, to]) => {
+        if (from !== to) return svg("path", { class: "own", d: this.#arrow(from, to) });
+        const [x, y] = this.#spot(from);
+        return svg("circle", { class: "own", cx: x + 0.5, cy: y + 0.5, r: 0.45 });
+      }),
     );
+  }
+
+  // Sits on the corner of the square, and stays inside the edge of the board.
+  #drawStamp() {
+    this.stamps.replaceChildren();
+    const { mark } = this.view;
+    if (!mark?.symbol) return;
+    const [x, y] = this.#spot(mark.square);
+    const node = stamp(mark.grade, mark.symbol);
+    node.style.left = `${Math.min((x + 1) * 12.5 - 2.9, 94.6)}%`;
+    node.style.top = `${Math.max(y * 12.5 - 2, 0.4)}%`;
+    this.stamps.append(node);
   }
 
   #arrow(from, to) {
@@ -185,15 +224,26 @@ export class Board {
   // Moving pieces, by dragging or by clicking two squares
 
   #press(event) {
-    if (event.button !== 0 || this.picker) return;
+    if (this.picker || !this.view) return;
     const square = this.#squareAt(event);
     if (!square) return;
-    if (this.selected && this.targets[this.selected]?.includes(square)) {
+    if (event.button === 2) {
+      if (this.edit) return this.edit.remove(square);
+      this.sketching = square;
+      return;
+    }
+    if (event.button !== 0) return;
+    if (this.drawn.length) {
+      this.drawn = [];
+      this.#drawArrows();
+    }
+    if (this.edit?.holding()) return this.edit.place(square);
+    if (this.selected && this.#canGo(this.selected, square)) {
       this.pressed = { square, completes: true };
       return;
     }
     const again = this.selected === square;
-    this.selected = this.targets[square] ? square : null;
+    this.selected = this.#canLeave(square) ? square : null;
     this.pressed = this.selected ? { square, again, x: event.clientX, y: event.clientY } : null;
     if (this.pressed) this.node.setPointerCapture(event.pointerId);
     this.#mark();
@@ -211,7 +261,28 @@ export class Board {
     node.style.transform = `translate(${event.clientX - box.left - size / 2}px, ${event.clientY - box.top - size / 2}px)`;
   }
 
+  #canLeave(square) {
+    return this.edit ? this.pieces.has(square) : Boolean(this.targets[square]);
+  }
+
+  #canGo(from, to) {
+    return this.edit ? from !== to : Boolean(this.targets[from]?.includes(to));
+  }
+
+  // Drawing the same arrow or circle again takes it away.
+  #sketch(from, to) {
+    const same = ([a, b]) => a === from && b === to;
+    this.drawn = this.drawn.some(same) ? this.drawn.filter((line) => !same(line)) : [...this.drawn, [from, to]];
+    this.#drawArrows();
+  }
+
   #release(event) {
+    if (event.button === 2) {
+      const [from, to] = [this.sketching, this.#squareAt(event)];
+      this.sketching = null;
+      if (from && to) this.#sketch(from, to);
+      return;
+    }
     const { pressed } = this;
     this.pressed = null;
     if (!pressed) return;
@@ -219,7 +290,8 @@ export class Board {
     if (pressed.completes) {
       if (square === pressed.square) this.#try(this.selected, square);
     } else if (pressed.moving) {
-      if (square && this.targets[pressed.square]?.includes(square)) this.#try(pressed.square, square);
+      if (square && this.#canGo(pressed.square, square)) this.#try(pressed.square, square);
+      else if (this.edit && !square) this.edit.remove(pressed.square);
       else this.#dropBack(pressed.square);
     } else if (pressed.again) {
       this.selected = null;
@@ -236,6 +308,7 @@ export class Board {
   }
 
   #try(from, to) {
+    if (this.edit) return this.edit.move(from, to);
     const { code } = this.pieces.get(from);
     if (code[1] === "P" && (to[1] === "8" || to[1] === "1")) this.#pickPromotion(from, to, code[0]);
     else this.#finish(from, to);
@@ -250,9 +323,10 @@ export class Board {
     this.selected = null;
     this.targets = {};
     this.#place(pieces);
-    this.view = { ...this.view, last: [from, to], squares: [], arrows: [], check: null };
+    this.view = { ...this.view, last: [from, to], squares: [], arrows: [], check: null, mark: null };
     this.#mark();
     this.#drawArrows();
+    this.#drawStamp();
     this.onmove?.(from + to + promotion, fen);
   }
 

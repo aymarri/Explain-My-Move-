@@ -1,13 +1,14 @@
-import { button, choice, el, moveName } from "./dom.js";
+import { button, choice, clock, copy, duration, el, moveName } from "./dom.js";
+import { badge } from "./grades.js";
 
 const LEVELS = [["beginner", "Beginner"], ["intermediate", "Intermediate"]];
 
-export function badge(move) {
-  return el("span", { class: `badge g-${move.grade}` }, move.symbol ? `${move.symbol} ${move.grade}` : move.grade);
-}
-
 export function levelChoice(app) {
   return choice("Wording", LEVELS, app.settings.level, (level) => app.setLevel(level));
+}
+
+export function copyPosition(fen) {
+  return button("Copy position", (event) => copy(fen, event.currentTarget), { class: "quiet", title: "Copies the position as FEN, for use in other chess programs" });
 }
 
 // The explanation of one move. `hooks` connects it to the board:
@@ -33,6 +34,8 @@ export function moveCard(app, move, hooks, { tag = null } = {}) {
     tag && el("p", { class: "tag" }, tag),
     el("header", {}, el("h2", {}, moveName(move)), badge(move)),
     el("p", { class: "standing" }, standing(move)),
+    move.clock?.spent != null &&
+      el("p", { class: "standing" }, `Took ${duration(move.clock.spent)}, with ${clock(move.clock.left)} left on the clock.`),
     el(
       "ul",
       { class: "points" },
@@ -50,7 +53,7 @@ export function moveCard(app, move, hooks, { tag = null } = {}) {
         said.better_points.length > 0 &&
           el("ul", { class: "points" }, said.better_points.map((point) =>
             el("li", { class: "good", ...shows(point, "better") }, point.text[level]))),
-        line(move, move.fen_before, said.better_line, hooks, "Play it through"),
+        line(move.fen_before, said.better_line, hooks),
       ),
     );
   }
@@ -60,7 +63,7 @@ export function moveCard(app, move, hooks, { tag = null } = {}) {
         "section",
         { class: "reply" },
         el("h3", {}, "What could happen next"),
-        line(move, move.fen_after, said.reply_line, hooks, null),
+        line(move.fen_after, said.reply_line, hooks),
       ),
     );
   }
@@ -77,7 +80,8 @@ function standing(move) {
   return `${words} ${side}'s winning chances went from ${before}% to ${after}%.`;
 }
 
-function line(move, fen, sans, hooks) {
+// Moves that can be clicked to play the line through on the board.
+function line(fen, sans, hooks) {
   const whiteFirst = fen.split(" ")[1] === "w";
   let number = Number(fen.split(" ")[5]);
   let white = whiteFirst;

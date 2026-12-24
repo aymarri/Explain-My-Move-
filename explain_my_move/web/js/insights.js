@@ -1,5 +1,5 @@
 import { get } from "./api.js";
-import { accuracy, day, el, moveName, plural, svg } from "./dom.js";
+import { accuracy, day, el, moveName, plural, result, svg } from "./dom.js";
 
 export async function insightsPage() {
   const data = await get("/api/insights");
@@ -10,7 +10,7 @@ export async function insightsPage() {
         el("p", {}, data.saved
           ? "Open one of your games and say which side you played, or add your player names in Settings."
           : "Review a few of your own games to see which habits cost you the most."),
-        el("a", { class: "button primary", href: data.saved ? "#/games" : "#/new" }, data.saved ? "Go to my games" : "Review a game")),
+        el("div", { class: "actions" }, el("a", { class: "button primary", href: data.saved ? "#/games" : "#/new" }, data.saved ? "Go to my games" : "Review a game"))),
     };
   }
   const { score } = data;
@@ -23,11 +23,12 @@ export async function insightsPage() {
           data.games < 5 && " Add more games for a fairer picture.")),
       el("div", { class: "tiles" },
         tile(accuracy(data.accuracy), "Average accuracy"),
-        tile(`${score.won ?? 0} / ${score.drawn ?? 0} / ${score.lost ?? 0}`, "Won / drawn / lost"),
-        tile(data.sides.white === null ? "No games" : accuracy(data.sides.white), "Accuracy as White"),
-        tile(data.sides.black === null ? "No games" : accuracy(data.sides.black), "Accuracy as Black")),
-      habits(data.habits),
+        data.sides.white !== null && tile(accuracy(data.sides.white), "Accuracy as White"),
+        data.sides.black !== null && tile(accuracy(data.sides.black), "Accuracy as Black"),
+        tile(`${score.won ?? 0} / ${score.drawn ?? 0} / ${score.lost ?? 0}`, "Won / drawn / lost")),
+      data.habits.length > 0 && habits(data.habits),
       el("div", { class: "pair" }, trend(data.trend), phases(data.phases)),
+      data.clock && time(data.clock),
       openings(data.openings)),
   };
 }
@@ -42,10 +43,10 @@ function habits(list) {
     el("p", { class: "standing" }, "Each bar is the share of everything you lost through weak moves."),
     el("ol", { class: "habits" }, list.map((habit) =>
       el("li", {},
-        el("div", { class: "habit-head" }, el("h3", {}, habit.name), el("span", {}, `${plural(habit.count, "time")} in ${plural(habit.games, "game")}`)),
-        el("div", { class: "bar" }, el("i", { style: `width:${Math.max(1, habit.share)}%` }), el("b", {}, `${habit.share}%`)),
+        el("div", { class: "habit-head" }, el("h3", {}, habit.name), el("b", {}, `${habit.share}%`)),
+        el("div", { class: "bar" }, el("i", { style: `width:${Math.max(1, habit.share)}%` })),
         el("p", {}, habit.tip),
-        el("p", { class: "examples" }, habit.examples.map((x) => [
+        el("p", { class: "examples" }, el("span", {}, `${plural(habit.count, "time")} in ${plural(habit.games, "game")}`), habit.examples.map((x) => [
           el("a", { href: `#/game/${x.game_id}/${x.ply}` }, `${moveName({ ...x, color: x.side })} against ${x.opponent}`), " "]))))));
 }
 
@@ -54,9 +55,28 @@ function phases(data) {
   return el("section", { class: "card" },
     el("h2", {}, "Accuracy by phase"),
     el("ul", { class: "phases" }, names.map((name) =>
-      el("li", {}, el("span", {}, name),
-        el("div", { class: "bar" }, el("i", { style: `width:${data[name].accuracy}%` }), el("b", {}, accuracy(data[name].accuracy))),
-        el("small", {}, plural(data[name].moves, "move"))))));
+      el("li", {},
+        el("div", { class: "habit-head" }, el("h3", {}, name, " ", el("small", {}, plural(data[name].moves, "move"))), el("b", {}, accuracy(data[name].accuracy))),
+        el("div", { class: "bar" }, el("i", { style: `width:${data[name].accuracy}%` }))))));
+}
+
+// How the moves hold up as the clock runs down. Only for games with clock times.
+function time(data) {
+  const head = ["Time left", "Moves", "Accuracy", "Mistakes and blunders"];
+  const per = (group) => `${group.serious} (${group.serious ? `1 in ${Math.round(group.moves / group.serious)} moves` : "none"})`;
+  return el("section", { class: "card" },
+    el("h2", {}, "Your moves against the clock"),
+    data.mistakes > 0 && el("p", { class: "standing" }, hurry(data)),
+    el("div", { class: "scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, head.map((h) => el("th", { scope: "col" }, h)))),
+      el("tbody", {}, data.groups.map((group) => el("tr", {},
+        el("th", { scope: "row" }, group.name), el("td", {}, String(group.moves)), el("td", {}, accuracy(group.accuracy)), el("td", {}, per(group))))))));
+}
+
+function hurry({ mistakes, rushed }) {
+  if (!rushed) return "None of your mistakes and blunders were played in a rush.";
+  const which = mistakes === 1 ? "Your one mistake was" : `${rushed} of your ${mistakes} mistakes and blunders ${rushed === 1 ? "was" : "were"}`;
+  return `${which} played almost at once, with more than a quarter of the time left. There was time to look again.`;
 }
 
 // Accuracy over time. Every point is a link to its game.
@@ -74,7 +94,7 @@ function trend(games) {
   for (let value = low; value <= 100; value += (100 - low) / 2) grid.push(value);
   const tip = el("div", { class: "tip", hidden: true });
   const show = (game, i) => {
-    tip.replaceChildren(el("strong", {}, accuracy(game.accuracy)), `against ${game.opponent}, ${game.result.replace("1/2-1/2", "½-½")}`, el("br"), day(game.played));
+    tip.replaceChildren(el("strong", {}, accuracy(game.accuracy)), `against ${game.opponent}, ${result(game.result)}`, el("br"), day(game.played));
     tip.style.left = `${x(i)}%`;
     tip.style.translate = x(i) > 70 ? "-100%" : x(i) > 30 ? "-50%" : "0";
     tip.hidden = false;

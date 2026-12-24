@@ -21,12 +21,18 @@
         <a href="#/practice" data-page="practice">Practice <span id="due" class="count" hidden></span></a>
         <a href="#/insights" data-page="insights">Insights</a>
       </nav>
-      <button id="open-settings" class="quiet" type="button">Settings</button>
+      <div class="tools">
+        <button id="open-help" class="quiet" type="button">Help</button>
+        <button id="open-settings" class="quiet" type="button">Settings</button>
+      </div>
     </header>
     <div id="notice" role="alert" hidden></div>
+    <div id="news" role="status" hidden></div>
     <div id="setup" hidden></div>
     <main id="main" tabindex="-1"></main>
-    <dialog id="settings"></dialog>
+    <dialog id="settings" aria-label="Settings"></dialog>
+    <dialog id="help" aria-label="Help"></dialog>
+    <div id="drop" aria-hidden="true" hidden>Drop the file to review it</div>
     <noscript>This app needs JavaScript.</noscript>
   </body>
 </html>

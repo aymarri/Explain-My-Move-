@@ -32,10 +32,20 @@ def browser():
         browser.close()
 
 
+def _app(folder):
+    return create_app(folder, engines=FakeEngines(), find_update=lambda: None)
+
+
 @pytest.fixture
-def page(browser, tmp_path):
-    server = make_server("127.0.0.1", 0, create_app(tmp_path, engines=FakeEngines()), threaded=True)
+def server(tmp_path):
+    server = make_server("127.0.0.1", 0, _app(tmp_path), threaded=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+
+
+@pytest.fixture
+def page(browser, server):
     page = browser.new_page(base_url=f"http://127.0.0.1:{server.server_port}")
     problems = []
     page.on("pageerror", lambda error: problems.append(str(error)))
@@ -43,7 +53,6 @@ def page(browser, tmp_path):
     page.goto("/")
     yield page
     page.close()
-    server.shutdown()
     assert problems == []
 
 
@@ -176,3 +185,227 @@ def test_finishing_a_review_keeps_your_place(page):
     held[0].continue_()
     expect(page).to_have_url(re.compile("#/game/1/2$"))
     expect(page.locator(".move-card h2")).to_have_text("1...e5")
+
+
+def test_a_weak_move_is_stamped_on_the_board(page):
+    review(page)
+    for _ in range(3):
+        page.keyboard.press("ArrowRight")
+    stamp = page.locator(".board .stamp")
+    expect(stamp).to_have_text("??")
+    # It sits on the top right corner of g4, where the pawn went.
+    x, y = square(page, "g4")
+    size = page.locator(".board").bounding_box()["width"] / 8
+    box = stamp.bounding_box()
+    assert abs(box["x"] + box["width"] / 2 - (x + size / 2)) < size / 4
+    assert abs(box["y"] + box["height"] / 2 - (y - size / 2)) < size / 4
+    page.keyboard.press("Home")
+    expect(stamp).to_have_count(0)
+
+
+def test_the_game_plays_by_itself_until_a_key_is_pressed(page):
+    review(page)
+    page.keyboard.press("Space")
+    expect(page.get_by_role("button", name="Pause")).to_be_visible()
+    expect(page.locator(".move-card h2")).to_have_text("1...e5")
+    page.keyboard.press("ArrowLeft")
+    expect(page.get_by_role("button", name="Play the moves")).to_be_visible()
+    page.wait_for_timeout(1400)
+    expect(page.locator(".move-card h2")).to_have_text("1.f3")
+
+
+def test_keys_work_with_caps_lock_on(page):
+    review(page)
+    page.keyboard.press("N")
+    expect(page.locator(".move-card h2")).to_have_text("2.g4")
+    page.keyboard.press("F")
+    expect(page.locator(".table .seat").first).to_contain_text("Ann")
+
+
+def test_arrows_drawn_with_the_right_button(page):
+    review(page)
+    page.mouse.move(*square(page, "e2"))
+    page.mouse.down(button="right")
+    page.mouse.move(*square(page, "e4"))
+    page.mouse.up(button="right")
+    expect(page.locator(".arrows path.own")).to_have_count(1)
+    page.mouse.click(*square(page, "d4"), button="right")
+    expect(page.locator(".arrows circle.own")).to_have_count(1)
+    page.keyboard.press("ArrowRight")
+    expect(page.locator(".arrows .own")).to_have_count(0)
+
+
+def test_the_board_changing_during_a_drag_drops_the_piece(page):
+    review(page)
+    expect(page.locator(".board.can-move")).to_be_visible()
+    page.mouse.move(*square(page, "e2"))
+    page.mouse.down()
+    page.mouse.move(*square(page, "e4"))
+    page.keyboard.press("ArrowRight")
+    page.mouse.up()
+    page.wait_for_timeout(150)
+    expect(page.locator(".figure.dragging")).to_have_count(0)
+    expect(page.locator(".trial-bar")).to_have_count(0)
+    expect(page.locator(".move-card h2")).to_have_text("1.f3")
+
+
+def test_setting_up_a_position(page):
+    page.get_by_role("link", name="Set up a position").click()
+    page.get_by_role("button", name="Empty board").click()
+    for piece, name in (("White king", "e1"), ("Black king", "e8"), ("White rook", "a1")):
+        page.get_by_role("button", name=piece).click()
+        page.mouse.click(*square(page, name))
+    fen = page.get_by_label("Position as FEN")
+    expect(fen).to_have_value("4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+    page.get_by_label("White castles long").check()
+    expect(fen).to_have_value("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1")
+    expect(page.get_by_label("Black castles long")).to_be_disabled()
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Ask about this position").click()
+    expect(page.locator(".board.can-move")).to_be_visible()
+    page.mouse.click(*square(page, "a1"))
+    page.mouse.click(*square(page, "a8"))
+    expect(page.locator(".move-card h2")).to_have_text("1.Ra8+")
+    page.go_back()
+    expect(fen).to_have_value("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1")
+
+
+def test_an_impossible_position_says_what_is_wrong(page):
+    page.goto("/#/setup")
+    page.get_by_role("button", name="Black king").click()
+    page.mouse.click(*square(page, "e8"))
+    page.get_by_role("button", name="Ask about this position").click()
+    expect(page.locator(".setup .error")).to_contain_text("king")
+
+
+def test_pasting_and_dropping_a_game_anywhere(page):
+    page.goto("/#/insights")
+    expect(page.locator("main")).not_to_be_empty()
+    page.evaluate(
+        """(text) => {
+          const data = new DataTransfer();
+          data.setData("text", text);
+          document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }));
+        }""",
+        FOOLS_MATE,
+    )
+    expect(page.locator(".overview")).to_be_visible()
+    page.goto("/#/games")
+    expect(page.locator(".game-list li")).to_have_count(1)
+    page.evaluate(
+        """(text) => {
+          const data = new DataTransfer();
+          data.items.add(new File([text], "games.pgn"));
+          for (const type of ["dragenter", "dragover"]) document.body.dispatchEvent(new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true }));
+        }""",
+        FOOLS_MATE,
+    )
+    expect(page.locator("#drop")).to_be_visible()
+    page.evaluate(
+        """(text) => {
+          const data = new DataTransfer();
+          data.items.add(new File([text], "games.pgn"));
+          document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }));
+        }""",
+        FOOLS_MATE + "\n\n" + FOOLS_MATE.replace("Ann", "Cid"),
+    )
+    expect(page.locator("#drop")).to_be_hidden()
+    expect(page.locator(".found")).to_contain_text("2 games found")
+    expect(page.locator(".found")).to_contain_text("Cid")
+
+
+def test_a_game_opened_with_the_app_shows_up_in_the_open_window(page):
+    expect(page.locator(".paste")).to_be_visible()
+    page.request.post("/api/open", data={"pgn": FOOLS_MATE})
+    expect(page.locator(".overview")).to_contain_text("Ann")
+
+
+def test_settings_apply_at_once(page):
+    page.get_by_role("button", name="Settings").click()
+    dialog = page.locator("#settings")
+    dialog.get_by_role("button", name="Blue").click()
+    expect(page.locator("html")).to_have_attribute("data-board", "blue")
+    dialog.get_by_role("button", name="Dark").click()
+    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+    assert page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(19, 21, 20)"
+    dialog.get_by_label("Your player names").fill("Ann, ann_plays")
+    dialog.get_by_role("button", name="Done").click()
+    expect(dialog).to_be_hidden()
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-board", "blue")
+    page.get_by_role("button", name="Settings").click()
+    expect(dialog.get_by_label("Your player names")).to_have_value("Ann, ann_plays")
+
+
+def test_help_opens_with_a_key(page):
+    expect(page.locator(".paste")).to_be_visible()
+    page.keyboard.press("?")
+    expect(page.locator("#help")).to_contain_text("What the grades mean")
+    page.keyboard.press("Escape")
+    expect(page.locator("#help")).to_be_hidden()
+
+
+def test_skipping_and_practising_one_game(page):
+    review(page)
+    page.get_by_role("button", name="White", exact=True).click()
+    page.get_by_role("link", name="Practise 1 mistake from this game").click()
+    expect(page.locator(".practice")).to_contain_text("Mistake 1 of 1 in this game")
+    page.keyboard.press("h")
+    expect(page.locator(".mark.focus")).to_have_count(1)
+    page.get_by_role("button", name="Skip").click()
+    expect(page.locator(".empty")).to_contain_text("0 of 1 solved")
+    # Skipping is not a wrong answer, so it is still due and still unsolved.
+    page.get_by_role("link", name="All practice").click()
+    expect(page.locator(".practice")).to_contain_text("1 position to practise · 0 solved")
+
+
+def test_playing_the_same_mistake_again_is_not_an_answer(page):
+    review(page)
+    page.get_by_role("button", name="White", exact=True).click()
+    page.goto("/#/practice")
+    expect(page.locator(".practice .board.can-move")).to_be_visible()
+    page.mouse.click(*square(page, "g2"))
+    page.mouse.click(*square(page, "g4"))
+    expect(page.locator(".practice")).to_contain_text("That is the move you played in the game")
+    expect(page.locator("#due")).to_have_text("1")
+
+
+def test_finding_a_game_in_the_list(page):
+    review(page)
+    page.get_by_role("button", name="White", exact=True).click()
+    page.goto("/#/games")
+    rows = page.locator(".game-list li")
+    expect(rows).to_have_count(1)
+    page.get_by_label("Search your games").fill("nobody")
+    expect(rows).to_have_count(0)
+    expect(page.locator(".found-none")).to_contain_text("No game matches")
+    page.get_by_label("Search your games").fill("ann")
+    expect(rows).to_have_count(1)
+    page.get_by_role("button", name="Won").click()
+    expect(rows).to_have_count(0)
+    page.get_by_role("button", name="Lost").click()
+    expect(rows).to_have_count(1)
+    with page.expect_download() as saved:
+        page.get_by_role("link", name="Save all as PGN").click()
+    assert "Qh4#" in saved.value.path().read_text()
+
+
+def test_a_review_that_ends_elsewhere_is_announced(page):
+    expect(page.locator(".paste")).to_be_visible()
+    page.request.post("/api/review", data={"pgn": FOOLS_MATE})
+    expect(page.locator("#news")).to_contain_text("Your review of Ann against Bob is ready")
+    page.locator("#news").get_by_role("link", name="Open").click()
+    expect(page.locator(".overview")).to_be_visible()
+    expect(page.locator("#news")).to_be_hidden()
+
+
+@pytest.mark.parametrize("width", [480, 700, 800, 960])
+def test_nothing_is_cut_off_in_a_narrow_window(page, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    review(page)
+    for place in ("new", "games", "game/1", "game/1/3", "practice", "insights", "setup"):
+        page.goto("/#/" + place)
+        page.wait_for_timeout(150)
+        assert page.evaluate("document.documentElement.scrollWidth") <= width, place
+        box = page.get_by_role("button", name="Settings").bounding_box()
+        assert box["x"] + box["width"] <= width, place

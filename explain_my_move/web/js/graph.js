@@ -28,9 +28,19 @@ export class WinGraph {
       el("figcaption", {}, "Winning chances", el("span", {}, "White below the line, Black above")),
       this.plot,
     );
-    this.plot.addEventListener("pointermove", (event) => this.#hover(event));
+    // Pressing goes to a move, and dragging runs through the game.
+    this.plot.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !this.moves?.length) return;
+      this.plot.setPointerCapture(event.pointerId);
+      this.held = true;
+      this.#pick(event);
+    });
+    this.plot.addEventListener("pointermove", (event) => {
+      this.#hover(event);
+      if (this.held) this.#pick(event);
+    });
+    for (const end of ["pointerup", "pointercancel"]) this.plot.addEventListener(end, () => (this.held = false));
     this.plot.addEventListener("pointerleave", () => (this.tip.hidden = true));
-    this.plot.addEventListener("click", (event) => this.onpick(this.#plyAt(event)));
   }
 
   // `total` is the length of the whole game, so the graph fills up from the
@@ -50,7 +60,13 @@ export class WinGraph {
     );
   }
 
+  #pick(event) {
+    const ply = this.#plyAt(event);
+    if (ply !== this.shown) this.onpick(ply);
+  }
+
   at(ply) {
+    this.shown = ply;
     this.now.style.left = `${(ply / (this.total ?? 1)) * 100}%`;
   }
 

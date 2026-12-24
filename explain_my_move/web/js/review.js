@@ -1,11 +1,13 @@
 import { follow, get, legal, patch, post, remove } from "./api.js";
 import { Board } from "./board.js";
-import { badge, ideasCard, levelChoice, moveCard } from "./card.js";
-import { button, choice, accuracy, el, icon, moveName, plural } from "./dom.js";
+import { copyPosition, ideasCard, levelChoice, moveCard } from "./card.js";
+import { button, accuracy, clock, el, icon, moveName, plural, result } from "./dom.js";
 import { WinGraph } from "./graph.js";
+import { playSound } from "./sound.js";
+import { practiseLink, summaryCard } from "./summary.js";
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-const GRADES = ["Brilliant", "Great", "Best", "Excellent", "Good", "Book", "Forced", "Inaccuracy", "Mistake", "Blunder"];
+const PLAY_EVERY = 1200; // milliseconds between moves when the game plays by itself
 
 // The review screen: one game, and any moves the user wants to try in it.
 export class ReviewPage {
@@ -24,11 +26,13 @@ export class ReviewPage {
     this.list = el("div", { class: "moves" });
     this.progress = el("div", { class: "progress", hidden: true });
     const step = (label, sign, run) => button(icon(sign), run, { "aria-label": label, title: label });
+    this.player = step("Play the moves", "play", () => this.#togglePlay());
     this.controls = el("div", { class: "controls" }, el(
       "div",
       {},
       step("First position", "first", () => this.go(0)),
       step("Back", "back", () => this.step(-1)),
+      this.player,
       step("Forward", "forward", () => this.step(1)),
       step("Last position", "last", () => this.go(this.moves.length)),
       button(el("span", {}, "Next key", el("span", { class: "extra" }, " moment")), () => this.nextKey(1), { class: "key", "aria-label": "Next key moment" }),
@@ -54,6 +58,7 @@ export class ReviewPage {
   }
 
   leave() {
+    this.#stop();
     this.leaving.abort();
   }
 
@@ -62,6 +67,7 @@ export class ReviewPage {
   async openSaved(id, ply = 0) {
     const game = await get(`/api/games/${id}`);
     this.id = id;
+    this.pgn = game.pgn;
     this.mine = game.side;
     this.headers = game.review.headers;
     this.start = game.review.start_fen;
@@ -72,6 +78,7 @@ export class ReviewPage {
   }
 
   async openRunning(started) {
+    this.job = started.job.id;
     this.mine = started.side;
     this.headers = started.game.headers;
     this.start = started.game.start_fen;
@@ -94,9 +101,15 @@ export class ReviewPage {
     );
     if (!job) return;
     this.progress.hidden = true;
-    if (job.status === "failed") throw new Error(job.error);
+    if (job.status === "failed") {
+      this.failed = true;
+      if (this.onOverview) this.#draw();
+      throw new Error(job.error);
+    }
     if (job.status === "cancelled") return void (location.hash = "#/new");
     this.id = job.result.game_id;
+    this.pgn = (await get(`/api/games/${this.id}`)).pgn;
+    if (this.leaving.signal.aborted) return;
     this.summary = job.result.summary;
     this.#keepAddress();
     this.app.refresh();
@@ -111,7 +124,22 @@ export class ReviewPage {
     this.total = 0;
     this.graph.node.hidden = true;
     this.list.hidden = true;
+    this.player.hidden = true;
     this.#ready(0);
+    this.#judgeStart();
+  }
+
+  // Who is better in a position nobody has moved in yet.
+  async #judgeStart() {
+    if (!this.app.engine.ready) return;
+    try {
+      const { score } = await post("/api/ideas", { fen: this.start });
+      if (this.leaving.signal.aborted) return;
+      this.startScore = score;
+      if (this.onOverview) this.#draw();
+    } catch (error) {
+      if (!this.leaving.signal.aborted) this.app.fail(error);
+    }
   }
 
   #ready(ply) {
@@ -125,6 +153,11 @@ export class ReviewPage {
   // Moving around
 
   go(ply) {
+    this.#stop();
+    this.#goTo(ply);
+  }
+
+  #goTo(ply) {
     this.trial = null;
     this.ply = Math.max(0, Math.min(this.moves.length, ply));
     if (this.id) this.#keepAddress();
@@ -141,13 +174,53 @@ export class ReviewPage {
   }
 
   step(by) {
-    if (!this.trial) return this.go(this.ply + by);
-    const at = this.trial.at + by;
-    if (at < 0) return this.go(this.ply);
-    if (at < this.trial.moves.length) {
-      this.trial.at = at;
-      this.#draw();
+    this.#stop();
+    this.#stepBy(by);
+  }
+
+  #stepBy(by) {
+    const before = this.current;
+    if (!this.trial) this.#goTo(this.ply + by);
+    else {
+      const at = this.trial.at + by;
+      if (at < 0) this.#goTo(this.ply);
+      else if (at < this.trial.moves.length) {
+        this.trial.at = at;
+        this.#draw();
+      }
     }
+    if (this.current !== before) this.#sound(by > 0 ? this.current : before);
+  }
+
+  #sound(move) {
+    if (this.app.settings.sound === "on" && move) playSound(move.san);
+  }
+
+  // Plays the game move by move until something else is pressed.
+  #togglePlay() {
+    if (this.playing) return this.#stop();
+    if (!this.moves.length) return;
+    if (this.trial || this.ply >= this.moves.length) this.#goTo(this.trial ? this.ply : 0);
+    this.playing = setInterval(() => {
+      if (this.ply >= this.moves.length) return this.#stop();
+      this.#stepBy(1);
+      if (this.ply >= this.moves.length) this.#stop();
+    }, PLAY_EVERY);
+    this.#drawPlayer();
+  }
+
+  #stop() {
+    if (!this.playing) return;
+    clearInterval(this.playing);
+    this.playing = null;
+    this.#drawPlayer();
+  }
+
+  #drawPlayer() {
+    const label = this.playing ? "Pause" : "Play the moves";
+    this.player.replaceChildren(icon(this.playing ? "pause" : "play"));
+    this.player.setAttribute("aria-label", label);
+    this.player.title = label;
   }
 
   nextKey(by) {
@@ -173,9 +246,10 @@ export class ReviewPage {
       n: () => this.nextKey(1),
       p: () => this.nextKey(-1),
       b: () => this.#showIdeas(),
+      " ": () => this.#togglePlay(),
     };
-    const action = actions[event.key];
-    if (!action) return;
+    const action = actions[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+    if (!action || (event.key === " " && event.target.closest?.("button, a"))) return;
     event.preventDefault();
     action();
   }
@@ -193,26 +267,32 @@ export class ReviewPage {
   // Trying things out
 
   async #tryMove(uci, fen) {
+    this.#stop();
     const moves = this.trial ? this.trial.moves.slice(0, this.trial.at + 1) : [];
     const { ply, trial } = this;
     const at = trial?.at;
-    this.#note("Thinking about your move...");
+    this.#note("Looking at your move");
     try {
       const move = await post("/api/move", { fen, move: uci });
       if (this.leaving.signal.aborted) return;
       if (this.ply !== ply || this.trial !== trial || this.trial?.at !== at) return; // moved on
       this.trial = { moves: [...moves, move], at: moves.length };
+      this.#sound(move);
       this.#draw();
     } catch (error) {
+      if (this.leaving.signal.aborted) return;
       this.#draw();
       this.app.fail(error);
     }
   }
 
   async #play(fen, sans, index) {
+    this.#stop();
     try {
       const { moves } = await post("/api/line", { fen, moves: sans });
+      if (this.leaving.signal.aborted) return;
       this.trial = { moves, at: index };
+      this.#sound(moves[index]);
       this.#draw();
     } catch (error) {
       this.app.fail(error);
@@ -220,16 +300,18 @@ export class ReviewPage {
   }
 
   async #showIdeas() {
+    this.#stop();
     const { fen } = this;
-    this.#note("Looking for the best moves...");
+    this.#note("Looking for the best moves");
     let data;
     try {
       data = await post("/api/ideas", { fen });
     } catch (error) {
+      if (this.leaving.signal.aborted) return;
       this.#draw();
       return this.app.fail(error);
     }
-    if (this.fen !== fen) return;
+    if (this.fen !== fen || this.leaving.signal.aborted) return;
     const arrow = (idea) => [idea.uci.slice(0, 2), idea.uci.slice(2, 4)];
     const all = () => this.board.point({ arrows: data.ideas.slice(0, 1).map(arrow) });
     this.side.replaceChildren(
@@ -256,11 +338,12 @@ export class ReviewPage {
     this.#drawBar();
     this.graph.at(this.ply);
     this.#markCurrent();
+    this.#drawSeats();
     this.onOverview = !this.trial && !move;
     if (this.trial) this.side.replaceChildren(this.#trialPanel(move));
     else if (!move) this.side.replaceChildren(this.#overview());
     else if (move.explanation) this.side.replaceChildren(this.#explained(move));
-    else this.#note("This move has not been reviewed yet.");
+    else this.#note(this.failed ? "This move was not reviewed" : "This move is still being reviewed");
   }
 
   // Shows the current position with the arrows of its main reason.
@@ -274,6 +357,7 @@ export class ReviewPage {
       squares: main?.squares,
       arrows: main?.arrows,
       tone: main?.tone,
+      mark: move?.symbol && { square: move.uci.slice(2, 4), grade: move.grade, symbol: move.symbol },
     });
     legal(fen).then((moves) => this.board.allow(fen, moves), (error) => this.app.fail(error));
   }
@@ -287,7 +371,8 @@ export class ReviewPage {
       },
       play: (fen, sans, index) => this.#play(fen, sans, index),
     };
-    return el("div", {}, moveCard(this.app, move, hooks, { tag }), el("div", { class: "card-foot" }, levelChoice(this.app)));
+    return el("div", {}, moveCard(this.app, move, hooks, { tag }),
+      el("div", { class: "card-foot" }, levelChoice(this.app), copyPosition(move.fen_after)));
   }
 
   // Shows what one sentence is about while the pointer rests on it.
@@ -302,9 +387,12 @@ export class ReviewPage {
     if (place === "before") {
       return this.board.show({ fen: move.fen_before, squares: point.squares, arrows: best, tone: "good" });
     }
-    const { moves } = await post("/api/line", { fen: move.fen_before, moves: [move.explanation.better_move] });
-    if (this.peeking !== turn) return;
-    this.board.show({ fen: moves[0].fen_after, last: best[0], ...marks, tone: "good" });
+    try {
+      const { moves } = await post("/api/line", { fen: move.fen_before, moves: [move.explanation.better_move] });
+      if (this.peeking === turn) this.board.show({ fen: moves[0].fen_after, last: best[0], ...marks, tone: "good" });
+    } catch (error) {
+      this.app.fail(error);
+    }
   }
 
   #trialPanel(move) {
@@ -330,48 +418,29 @@ export class ReviewPage {
 
   #overview() {
     if (!this.headers) {
-      return el("article", { class: "card" }, el("h2", {}, "Ask about any move"),
-        el("p", {}, "Play a move on the board to hear whether it is good and why. Press Best moves to see what the engine would choose."));
+      return el("div", {},
+        el("article", { class: "card" }, el("h2", {}, this.startScore ? this.startScore.words : "Ask about any move"),
+          el("p", {}, "Play a move on the board to hear whether it is good and why. Press Best moves to see what the engine would choose.")),
+        el("div", { class: "card-foot" },
+          el("a", { class: "button", href: `#/setup/${encodeURIComponent(this.start)}` }, "Change the position"), copyPosition(this.start)));
     }
     if (!this.summary) {
-      return el("article", { class: "card" }, el("h2", {}, "Reviewing the game"),
-        el("p", {}, "You can already step through the moves. Each one is explained as soon as it is ready."));
+      return el("article", { class: "card" }, el("h2", {}, this.failed ? "The review did not finish" : "Reviewing the game"),
+        el("p", {}, this.failed
+          ? "The moves that were ready are still explained here, but the game was not saved. Start a new review to try again."
+          : "You can already step through the moves. Each one is explained as soon as it is ready."));
     }
-    const { summary } = this;
-    const column = (side) => {
-      const data = summary[side];
-      return el("div", { class: `column ${this.mine === side ? "mine" : ""}` },
-        el("h3", {}, el("i", { class: `disc ${side}` }), this.headers[side === "white" ? "White" : "Black"] ?? "?"),
-        el("p", { class: "big" }, accuracy(data.accuracy), el("small", {}, "accuracy")));
-    };
-    const used = GRADES.filter((g) => summary.white.grades[g] || summary.black.grades[g]);
-    const phases = ["Opening", "Middlegame", "Endgame"].filter((p) => summary.white.phases[p] || summary.black.phases[p]);
-    const row = (label, white, black) => el("tr", {}, el("td", {}, white), el("th", { scope: "row" }, label), el("td", {}, black));
-    return el(
-      "article",
-      { class: "card overview" },
-      summary.opening && el("p", { class: "tag" }, `${summary.opening[0]} ${summary.opening[1]}`),
-      el("p", { class: "story" }, summary.story),
-      el("div", { class: "columns" }, column("white"), column("black")),
-      el(
-        "table",
-        {},
-        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "White"), el("th", { scope: "col" }, "Moves"), el("th", { scope: "col" }, "Black"))),
-        el("tbody", {}, used.map((g) => row(badge({ grade: g, symbol: SYMBOLS[g] }), summary.white.grades[g] ?? 0, summary.black.grades[g] ?? 0))),
-        el("thead", {}, el("tr", {}, el("th"), el("th", { scope: "col" }, "Accuracy by phase"), el("th"))),
-        el("tbody", {}, phases.map((p) => row(p, summary.white.phases[p]?.toFixed(1) ?? "-", summary.black.phases[p]?.toFixed(1) ?? "-"))),
-      ),
-      summary.key_plies.length > 0 && el("h3", {}, "Key moments"),
-      el("ul", { class: "key-moments" }, summary.key_plies.map((ply) => {
-        const m = this.moves[ply - 1];
-        return el("li", {}, button([el("b", {}, moveName(m)), badge(m), el("span", {}, m.explanation.points[0]?.label)], () => this.go(ply)));
-      })),
-      el("div", { class: "whose" }, el("span", {}, "You played"),
-        choice("Which side were you?", [["white", "White"], ["black", "Black"], ["", "Neither"]], this.mine ?? "", (side) => this.#setSide(side || null))),
-      el("div", { class: "actions" },
-        el("a", { class: "button", href: `/api/games/${this.id}/pgn`, download: "" }, "Download annotated PGN"),
-        this.#deleteButton()),
-    );
+    return summaryCard(this, {
+      setSide: (side) => this.#setSide(side),
+      remove: () => this.#remove(),
+      practise: this.#practisable() > 0 && practiseLink(this.id, this.#practisable()),
+    });
+  }
+
+  // Mistakes worth practising. The same rule as in library.py.
+  #practisable() {
+    const chance = (m) => (m.color === "white" ? m.best_score.win : 100 - m.best_score.win);
+    return this.moves.filter((m) => m.color === this.mine && ["Mistake", "Blunder"].includes(m.grade) && chance(m) >= 15).length;
   }
 
   async #setSide(side) {
@@ -379,30 +448,21 @@ export class ReviewPage {
       await patch(`/api/games/${this.id}`, { side });
       this.mine = side;
       if (side) this.board.turn(side);
-      this.#drawSeats();
-      this.#drawBar();
+      this.#draw();
       this.app.refresh();
     } catch (error) {
       this.app.fail(error);
     }
   }
 
-  #deleteButton() {
-    const node = button("Delete game", async () => {
-      if (!node.classList.contains("sure")) {
-        node.classList.add("sure");
-        node.textContent = "Really delete it?";
-        return;
-      }
-      try {
-        await remove(`/api/games/${this.id}`);
-        this.app.refresh();
-        location.hash = "#/games";
-      } catch (error) {
-        this.app.fail(error);
-      }
-    }, { class: "quiet" });
-    return node;
+  async #remove() {
+    try {
+      await remove(`/api/games/${this.id}`);
+      this.app.refresh();
+      location.hash = "#/games";
+    } catch (error) {
+      this.app.fail(error);
+    }
   }
 
   #showProgress(job) {
@@ -416,8 +476,11 @@ export class ReviewPage {
   }
 
   #drawBar() {
-    const score = this.current?.score ?? this.moves[0]?.best_score;
+    const score = this.current ? this.current.score : this.moves[0]?.best_score ?? this.startScore;
     this.bar.classList.toggle("flipped", this.board.orientation === "black");
+    // Moves of a line are not judged one by one, so the bar keeps its last value.
+    this.bar.classList.toggle("old", Boolean(this.trial && !score));
+    if (this.trial && !score) return;
     this.bar.setAttribute("aria-label", score ? `${score.words}, ${score.text}` : "Not reviewed yet");
     if (!score) {
       this.bar.firstChild.style.transform = "scaleY(0.5)";
@@ -442,15 +505,25 @@ export class ReviewPage {
       const name = this.headers[side === "white" ? "White" : "Black"] ?? "?";
       const rating = this.headers[side === "white" ? "WhiteElo" : "BlackElo"];
       const value = this.summary?.[side].accuracy;
+      const left = this.#timeLeft(side);
       return [
         el("i", { class: `disc ${side}` }), el("b", {}, name), rating && rating !== "?" && el("span", {}, rating),
         this.mine === side && el("span", { class: "you" }, "You"),
-        value != null && el("span", { class: "accuracy" }, `${accuracy(value)} accuracy`),
+        el("span", { class: "right" },
+          value != null && `${accuracy(value)} accuracy`,
+          left != null && el("span", { class: "clock", title: "Time left" }, clock(left))),
       ];
     };
     const low = this.board.orientation;
     this.bottom.replaceChildren(...seat(low).filter(Boolean));
     this.top.replaceChildren(...seat(low === "white" ? "black" : "white").filter(Boolean));
+  }
+
+  // The clock of one side at the move being looked at, if the game has clock times.
+  #timeLeft(side) {
+    const own = this.moves.filter((m) => m.color === side);
+    const last = own.filter((m) => m.ply <= this.ply).at(-1);
+    return last ? last.clock?.left : own[0]?.clock?.had;
   }
 
   #drawList() {
@@ -466,7 +539,9 @@ export class ReviewPage {
         }),
       );
     }
-    this.list.replaceChildren(el("h2", { class: "quiet-title" }, `${plural(rows.length, "move")}`), el("ol", {}, rows));
+    const score = this.headers?.Result;
+    const ended = score && score !== "*" ? `, ${result(score)}` : "";
+    this.list.replaceChildren(el("h2", { class: "quiet-title" }, `${plural(rows.length, "move")}${ended}`), el("ol", {}, rows));
     this.#markCurrent();
   }
 
@@ -491,5 +566,3 @@ function short(score) {
   const pawns = Math.abs(score.cp / 100);
   return pawns.toFixed(pawns < 9.95 ? 1 : 0);
 }
-
-const SYMBOLS = { Brilliant: "!!", Great: "!", Inaccuracy: "?!", Mistake: "?", Blunder: "??" };

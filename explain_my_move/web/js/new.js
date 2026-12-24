@@ -1,5 +1,6 @@
-import { post } from "./api.js";
-import { button, day, el, plural } from "./dom.js";
+import { get, post } from "./api.js";
+import { isFen } from "./board.js";
+import { accuracy, button, day, el, fileText, plural, result } from "./dom.js";
 
 // Paul Morphy's most famous game, played at the Paris opera in 1858.
 const EXAMPLE = `[Event "Paris"]
@@ -15,8 +16,8 @@ const EXAMPLE = `[Event "Paris"]
 export async function newPage(app) {
   const results = el("section", { class: "found", "aria-live": "polite" });
   const text = el("textarea", {
-    id: "pgn", rows: 9, spellcheck: "false",
-    placeholder: "1. e4 e5 2. Nf3 Nc6 3. Bb5 ...",
+    id: "pgn", rows: 7, spellcheck: "false",
+    placeholder: "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6",
   });
 
   // Runs a task with the button switched off, and reports what goes wrong.
@@ -33,6 +34,7 @@ export async function newPage(app) {
   };
 
   const openText = async (pgn) => {
+    if (isFen(pgn)) return void (location.hash = `#/position/${encodeURIComponent(pgn.trim())}`);
     const { games, more } = await post("/api/read", { pgn });
     if (games.length === 1) await app.review(games[0].pgn);
     else showGames(games, more);
@@ -41,32 +43,29 @@ export async function newPage(app) {
   const file = el("input", {
     type: "file", accept: ".pgn,.txt", class: "hidden-input", id: "file",
     onchange: async () => {
-      if (!file.files[0]) return;
-      text.value = await file.files[0].text();
-      file.value = "";
-      await busy(go, () => openText(text.value))();
+      const [chosen] = file.files;
+      if (!chosen) return;
+      await busy(go, async () => {
+        const pgn = await fileText(chosen);
+        file.value = "";
+        await openText(pgn);
+      })();
     },
   });
   const paste = el(
     "form",
     { class: "card paste", onsubmit: busy(go, () => openText(text.value)) },
     el("h1", {}, "Find out why your moves worked, or didn't"),
-    el("p", {}, "Paste a game in PGN format. Every move gets a grade and a reason you can see on the board."),
-    el("label", { for: "pgn", class: "hidden-label" }, "Game in PGN format"),
+    el("p", {}, "Paste a game (PGN) or a link to a Lichess game. Every move gets a grade and a reason you can see on the board."),
+    el("label", { for: "pgn", class: "hidden-label" }, "Game in PGN format, or a link"),
     text,
     el("div", { class: "actions" }, go, el("label", { for: "file", class: "button" }, "Open a file"), file,
       button("Try an example", (event) => busy(event.currentTarget, () => app.review(EXAMPLE))(), { class: "quiet" })),
   );
-  paste.addEventListener("dragover", (event) => event.preventDefault());
-  paste.addEventListener("drop", async (event) => {
-    const dropped = event.dataTransfer.files[0];
-    if (!dropped) return;
-    event.preventDefault();
-    text.value = await dropped.text();
-  });
 
   // Fetching from Lichess and Chess.com
   const site = el("select", { id: "site" }, el("option", { value: "lichess" }, "Lichess"), el("option", { value: "chess.com" }, "Chess.com"));
+  site.value = localStorage.getItem("site") ?? "lichess";
   const player = el("input", { id: "player", type: "text", autocomplete: "off", spellcheck: "false", required: true, value: app.settings.names[0] ?? "" });
   const me = el("input", { id: "me", type: "checkbox", checked: true });
   const find = el("button", { type: "submit" }, "Find games");
@@ -76,7 +75,8 @@ export async function newPage(app) {
       class: "card",
       onsubmit: busy(find, async () => {
         const name = player.value.trim();
-        const { games } = await post("/api/import", { site: site.value, player: name, limit: 20 });
+        const { games } = await post("/api/import", { site: site.value, player: name, limit: 30 });
+        localStorage.setItem("site", site.value);
         const known = app.settings.names.map((n) => n.toLowerCase());
         if (me.checked && !known.includes(name.toLowerCase())) await app.save({ names: [...app.settings.names, name] });
         showGames(games);
@@ -90,24 +90,33 @@ export async function newPage(app) {
   );
 
   // Looking at a single position
-  const fen = el("input", { id: "fen", type: "text", autocomplete: "off", spellcheck: "false", placeholder: "Starting position" });
   const position = el(
-    "form",
-    {
-      class: "card",
-      onsubmit: (event) => {
-        event.preventDefault();
-        location.hash = `#/position/${encodeURIComponent(fen.value.trim())}`;
-      },
-    },
+    "section",
+    { class: "card" },
     el("h2", {}, "Ask about a position"),
-    el("p", {}, "Set up any position and play moves to see what is good or bad about them."),
-    el("div", { class: "field" }, el("label", { for: "fen" }, "Position (FEN), or leave empty"), fen),
-    el("div", { class: "actions" }, el("button", { type: "submit" }, "Open the board")),
+    el("p", {}, "Put the pieces where you want them and play moves to see what is good or bad about them."),
+    el("div", { class: "actions" }, el("a", { class: "button", href: "#/setup" }, "Set up a position"),
+      el("a", { class: "button quiet", href: "#/position" }, "Starting position")),
   );
 
+  // The last few reviews, to go on where you left off.
+  const recent = el("section", { class: "recent" });
+  const { games: saved } = await get("/api/games");
+  if (saved.length) {
+    const latest = [...saved].sort((a, b) => b.added.localeCompare(a.added) || b.id - a.id).slice(0, 3);
+    recent.append(
+      el("div", { class: "found-head" }, el("h2", {}, "Last reviewed"), saved.length > 3 && el("a", { href: "#/games" }, `All ${saved.length} games`)),
+      el("ul", { class: "game-list" }, latest.map((game) => el("li", {}, el("a", { href: `#/game/${game.id}` },
+        el("span", { class: "players" }, el("b", {}, game.white), " against ", el("b", {}, game.black)),
+        el("span", { class: "result" }, result(game.result)),
+        el("span", { class: "detail" }, [day(game.played), game.opening].filter(Boolean).join(" · ")),
+        el("span", { class: "score" }, `${accuracy(game.white_accuracy)} / ${accuracy(game.black_accuracy)}`, el("small", {}, "accuracy")))))));
+  }
+
   function showGames(games, more = false) {
+    if (!games.length) return void results.replaceChildren(el("p", { class: "standing" }, "No games were found for this player."));
     const boxes = games.map((game) => el("input", { type: "checkbox", "aria-label": `${game.white} against ${game.black}` }));
+    const fresh = games.filter((game) => !game.saved).length;
     const start = button("", async () => {
       start.disabled = true;
       const picked = games.filter((_, i) => boxes[i].checked);
@@ -127,17 +136,25 @@ export async function newPage(app) {
     };
     results.replaceChildren(
       el("div", { class: "found-head" }, el("h2", {}, more ? `The first ${games.length} games` : `${plural(games.length, "game")} found`),
-        button("Tick all", () => { for (const b of boxes) b.checked = true; count(); }, { class: "quiet" }), start),
+        fresh > 0 && button(fresh === games.length ? "Tick all" : `Tick the ${fresh} new`, () => { boxes.forEach((b, i) => (b.checked = !games[i].saved)); count(); }, { class: "quiet" }), start),
       el("ul", { class: "game-list" }, games.map((game, i) =>
         el("li", {}, el("label", {}, boxes[i],
           el("span", { class: "players" }, el("b", {}, game.white), " against ", el("b", {}, game.black)),
-          el("span", { class: "result" }, game.result.replace("1/2-1/2", "½-½")),
-          el("span", { class: "detail" }, [day(game.date.replaceAll(".", "-").replace(/^.*\?.*$/, "")), game.opening, plural(game.moves, "move")].filter(Boolean).join(" · ")))))),
+          el("span", { class: "result" }, result(game.result)),
+          el("span", { class: "detail" }, [day(game.date.replaceAll(".", "-").replace(/-\?\?.*$/, "")), game.opening, plural(game.moves, "move")].filter(Boolean).join(" · "),
+            game.saved && [" · ", el("a", { href: `#/game/${game.saved}` }, "Already reviewed")]))))),
     );
     for (const box of boxes) box.addEventListener("change", count);
     count();
     results.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  return { node: el("div", { class: "new" }, paste, el("div", { class: "ways" }, fetchForm, position), results) };
+  // A game that came from outside: opened with the app, dropped or pasted.
+  const given = app.given;
+  app.given = null;
+  if (given) {
+    text.value = given.length < 20000 ? given : "";
+    busy(go, () => openText(given))();
+  }
+  return { node: el("div", { class: "new" }, paste, el("div", { class: "ways" }, fetchForm, position), results, recent) };
 }
