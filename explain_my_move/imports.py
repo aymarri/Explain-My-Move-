@@ -19,7 +19,9 @@ import chess.pgn
 from .openings import opening_name
 
 SITES = ("lichess", "chess.com")
-MAX_GAMES = 30
+MAX_GAMES = 30  # in one import
+MAX_LISTED = 300  # from one file or pasted text
+_STANDARD = {"standard", "chess", "classical", "normal", "from position"}
 _NAME = re.compile(r"[A-Za-z0-9_-]{2,40}")
 
 Fetch = Callable[[str, str], bytes]
@@ -80,15 +82,18 @@ def _from_chess_com(player: str, limit: int, fetch: Fetch) -> str:
 
 
 def games_in(text: str, limit: int = MAX_GAMES) -> list[dict]:
-    """Every standard game in a PGN text, described so the user can pick one."""
+    """Every readable standard game in a PGN text, described so the user can pick one.
+
+    A game with an illegal move is left out, because only its start could be read.
+    """
     source = io.StringIO(text.strip())
     games = []
     while len(games) < limit:
         game = chess.pgn.read_game(source)
         if game is None:
             break
-        variant = game.headers.get("Variant", "Standard")
-        if not game.variations or variant not in ("Standard", "From Position"):
+        variant = game.headers.get("Variant", "Standard").casefold()
+        if not game.variations or game.errors or variant not in _STANDARD:
             continue
         headers = game.headers
         games.append(

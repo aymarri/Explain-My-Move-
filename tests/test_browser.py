@@ -6,6 +6,7 @@ Skipped unless Playwright and a browser are installed:
 """
 
 import os
+import re
 import threading
 
 import pytest
@@ -118,3 +119,60 @@ def test_a_bad_game_gets_a_message(page):
     page.get_by_label("Game in PGN format").fill("not a game")
     page.get_by_role("button", name="Review this game").click()
     expect(page.locator("#notice")).to_contain_text("No moves were found")
+
+
+def test_an_odd_date_does_not_hide_the_games(page):
+    odd = '[Date "05/12/2024"]\n' + FOOLS_MATE
+    page.get_by_label("Game in PGN format").fill(odd + "\n\n" + FOOLS_MATE)
+    page.get_by_role("button", name="Review this game").click()
+    expect(page.locator(".found")).to_contain_text("2 games found")
+    expect(page.locator(".found")).to_contain_text("Date unknown")
+
+
+def test_changing_the_wording_keeps_your_place(page):
+    page.goto("/#/position/")
+    expect(page.locator(".board.can-move")).to_be_visible()
+    page.mouse.click(*square(page, "e2"))
+    page.mouse.click(*square(page, "e4"))
+    expect(page.locator(".move-card h2")).to_have_text("1.e4")
+    with page.expect_response("**/api/settings"):
+        page.get_by_role("button", name="Intermediate").click()
+    page.wait_for_timeout(200)
+    expect(page.locator(".move-card h2")).to_have_text("1.e4")
+
+
+def test_a_late_answer_does_not_move_the_board(page):
+    review(page)
+    held = []
+    page.route("**/api/move", held.append)
+    expect(page.locator(".board.can-move")).to_be_visible()
+    page.mouse.click(*square(page, "e2"))
+    page.mouse.click(*square(page, "e4"))
+    expect(page.locator(".waiting")).to_be_visible()
+    page.keyboard.press("ArrowRight")
+    with page.expect_response("**/api/move"):
+        held[0].continue_()
+    page.wait_for_timeout(100)
+    expect(page.locator(".move-card h2")).to_have_text("1.f3")
+    expect(page.locator(".trial-bar")).to_have_count(0)
+
+
+def test_finishing_a_review_keeps_your_place(page):
+    held, released = [], []
+
+    def progress(route):
+        if released:
+            route.continue_()
+        else:
+            held.append(route)
+
+    page.route("**/api/jobs/*", progress)
+    page.get_by_label("Game in PGN format").fill(FOOLS_MATE)
+    page.get_by_role("button", name="Review this game").click()
+    expect(page.locator(".moves li")).to_have_count(2)
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    released.append(True)
+    held[0].continue_()
+    expect(page).to_have_url(re.compile("#/game/1/2$"))
+    expect(page.locator(".move-card h2")).to_have_text("1...e5")

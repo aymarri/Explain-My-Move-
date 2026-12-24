@@ -70,6 +70,15 @@ def test_story_when_the_loser_was_winning():
     assert "White was not losing on the board" in result.summary()["story"]
 
 
+def test_a_game_with_a_blunder_is_never_called_clean():
+    # Losing a forced mate costs little winning chance here, but it is a blunder.
+    scores = [Score(mate=9)] * 5 + [Score(cp=650)] * 2
+    _, result = reviewed("1. e4 e5 2. Nf3 f6 3. Na3 Na6 *", scores)
+    grades = result.summary()["white"]["grades"]
+    assert grades.get("Blunder") == 1
+    assert "clean" not in result.summary()["story"]
+
+
 def test_the_only_legal_move_is_never_blamed():
     before = chess.Board("k7/8/8/8/8/8/1r6/K6r w - - 0 1")
     move = before.parse_san("Kxb2")
@@ -85,6 +94,7 @@ def test_the_only_legal_move_is_never_blamed():
         ("", "Paste a game first"),
         ("hello there", "No moves were found"),
         ("1. e4 e5 2. Ke3", "could not be read"),
+        ("1. e4 -- 2. d4 d5", "skips a move"),
         ('[Variant "Atomic"]\n\n1. e4 e5', "variants"),
     ],
 )

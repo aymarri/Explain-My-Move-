@@ -36,7 +36,7 @@ const app = {
   async setLevel(level) {
     try {
       await this.save({ level });
-      show();
+      this.page?.redraw?.();
     } catch (error) {
       this.fail(error);
     }
@@ -87,7 +87,7 @@ function drawSetup() {
   box.hidden = false;
 }
 
-// Pages. Each returns { node, leave?, keydown? }.
+// Pages. Each returns { node, leave?, keydown?, redraw? }.
 const pages = {
   new: () => newPage(app),
   games: () => gamesPage(app),

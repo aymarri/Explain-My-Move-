@@ -84,6 +84,14 @@ def test_reviewing_saving_and_exporting(client):
     assert client.get(f"/api/games/{game_id}").status_code == 404
 
 
+def test_long_files_say_that_there_is_more(client, monkeypatch):
+    monkeypatch.setattr("explain_my_move.server.MAX_LISTED", 2)
+    three = client.post("/api/read", json={"pgn": "\n\n".join([FOOLS_MATE] * 3)}).json
+    two = client.post("/api/read", json={"pgn": "\n\n".join([FOOLS_MATE] * 2)}).json
+    assert (len(three["games"]), three["more"]) == (2, True)
+    assert (len(two["games"]), two["more"]) == (2, False)
+
+
 def test_trying_moves_and_lines(client):
     move = client.post("/api/move", json={"fen": "", "move": "e2e4"}).json
     assert move["san"] == "e4" and move["explanation"]["points"]
@@ -114,6 +122,7 @@ def test_practice_answers(client, engines):
     "path, body, words",
     [
         ("/api/review", {"pgn": "hello"}, "No moves were found"),
+        ("/api/read", {"pgn": "1. e4 e5 2. Ke4 Nf6"}, "could not be read past"),
         ("/api/review", {"pgn": FOOLS_MATE, "depth": "endless"}, "depth must be one of"),
         ("/api/move", {"fen": "nonsense", "move": "e4"}, "not a valid FEN"),
         ("/api/move", {"fen": "", "move": "e2e5"}, "not legal"),

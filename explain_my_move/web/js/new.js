@@ -33,9 +33,9 @@ export async function newPage(app) {
   };
 
   const openText = async (pgn) => {
-    const { games } = await post("/api/read", { pgn });
+    const { games, more } = await post("/api/read", { pgn });
     if (games.length === 1) await app.review(games[0].pgn);
-    else showGames(games);
+    else showGames(games, more);
   };
   const go = el("button", { type: "submit", class: "primary" }, "Review this game");
   const file = el("input", {
@@ -106,7 +106,7 @@ export async function newPage(app) {
     el("div", { class: "actions" }, el("button", { type: "submit" }, "Open the board")),
   );
 
-  function showGames(games) {
+  function showGames(games, more = false) {
     const boxes = games.map((game) => el("input", { type: "checkbox", "aria-label": `${game.white} against ${game.black}` }));
     const start = button("", async () => {
       start.disabled = true;
@@ -126,7 +126,7 @@ export async function newPage(app) {
       start.disabled = n === 0;
     };
     results.replaceChildren(
-      el("div", { class: "found-head" }, el("h2", {}, plural(games.length, "game") + " found"),
+      el("div", { class: "found-head" }, el("h2", {}, more ? `The first ${games.length} games` : `${plural(games.length, "game")} found`),
         button("Tick all", () => { for (const b of boxes) b.checked = true; count(); }, { class: "quiet" }), start),
       el("ul", { class: "game-list" }, games.map((game, i) =>
         el("li", {}, el("label", {}, boxes[i],

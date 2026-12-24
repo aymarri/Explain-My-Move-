@@ -25,6 +25,7 @@ export class PracticePage {
   }
 
   #ask(message) {
+    this.redraw = null;
     const { item } = this;
     this.#reset();
     this.panel.replaceChildren(
@@ -81,6 +82,7 @@ export class PracticePage {
   }
 
   #result(move, heading, reply, wasFirst) {
+    this.redraw = () => this.#result(move, heading, reply, wasFirst);
     const show = () => {
       const main = move.explanation.points.find((p) => !p.kind.startsWith("misses_"));
       this.board.show({ fen: move.fen_after, last: [move.uci.slice(0, 2), move.uci.slice(2, 4)], squares: main?.squares, arrows: main?.arrows, tone: main?.tone });

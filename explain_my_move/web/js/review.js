@@ -98,9 +98,10 @@ export class ReviewPage {
     if (job.status === "cancelled") return void (location.hash = "#/new");
     this.id = job.result.game_id;
     this.summary = job.result.summary;
-    history.replaceState(null, "", `#/game/${this.id}`);
+    this.#keepAddress();
     this.app.refresh();
-    this.#draw();
+    if (this.onOverview) this.#draw();
+    else this.#drawBar();
     this.#drawSeats();
   }
 
@@ -126,7 +127,16 @@ export class ReviewPage {
   go(ply) {
     this.trial = null;
     this.ply = Math.max(0, Math.min(this.moves.length, ply));
-    if (this.id) history.replaceState(null, "", `#/game/${this.id}${this.ply ? `/${this.ply}` : ""}`);
+    if (this.id) this.#keepAddress();
+    this.#draw();
+  }
+
+  // Reloading the page then opens the same move.
+  #keepAddress() {
+    history.replaceState(null, "", `#/game/${this.id}${this.ply ? `/${this.ply}` : ""}`);
+  }
+
+  redraw() {
     this.#draw();
   }
 
@@ -184,10 +194,13 @@ export class ReviewPage {
 
   async #tryMove(uci, fen) {
     const moves = this.trial ? this.trial.moves.slice(0, this.trial.at + 1) : [];
+    const { ply, trial } = this;
+    const at = trial?.at;
     this.#note("Thinking about your move...");
     try {
       const move = await post("/api/move", { fen, move: uci });
       if (this.leaving.signal.aborted) return;
+      if (this.ply !== ply || this.trial !== trial || this.trial?.at !== at) return; // moved on
       this.trial = { moves: [...moves, move], at: moves.length };
       this.#draw();
     } catch (error) {
@@ -231,6 +244,7 @@ export class ReviewPage {
   }
 
   #note(text) {
+    this.onOverview = false;
     this.side.replaceChildren(el("article", { class: "card waiting", role: "status" }, text));
   }
 
@@ -242,6 +256,7 @@ export class ReviewPage {
     this.#drawBar();
     this.graph.at(this.ply);
     this.#markCurrent();
+    this.onOverview = !this.trial && !move;
     if (this.trial) this.side.replaceChildren(this.#trialPanel(move));
     else if (!move) this.side.replaceChildren(this.#overview());
     else if (move.explanation) this.side.replaceChildren(this.#explained(move));

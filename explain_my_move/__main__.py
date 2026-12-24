@@ -223,6 +223,8 @@ def _move(args: argparse.Namespace) -> int:
             move = before.parse_uci(args.move)
         except ValueError:
             raise BadGame(f"{args.move} is not a legal move in that position.") from None
+    if not move:
+        raise BadGame(f"{args.move} is not a legal move in that position.")
     after = before.copy()
     after.push(move)
     pool = _pool()

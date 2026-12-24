@@ -75,6 +75,12 @@ def test_files_with_several_games():
     assert games_in("nothing here") == []
 
 
+def test_only_games_that_can_be_read_to_the_end_are_listed():
+    text = "1. e4 e5 2. Ke4 Nf6 *\n\n" + GAME.format(white="a", black="b")
+    assert [g["white"] for g in games_in(text)] == ["a"]
+    assert len(games_in('[Variant "standard"]\n\n1. e4 e5 *')) == 1
+
+
 def archive(kind, files):
     data = io.BytesIO()
     if kind == "zip":

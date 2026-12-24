@@ -103,6 +103,8 @@ def read_game(text: str) -> chess.pgn.Game:
         raise BadGame("No moves were found. Paste the full PGN of a game.")
     if game.errors:
         raise BadGame(f"The game could not be read past this point: {game.errors[0]}")
+    if not all(game.mainline_moves()):
+        raise BadGame("The game skips a move (written as --), so it cannot be reviewed.")
     board = game.board()
     if board.uci_variant != "chess" or board.chess960:
         raise BadGame("Only standard chess is supported, not variants.")
@@ -326,7 +328,9 @@ def tell_story(review: GameReview) -> str:
     moves = review.moves
     winner = _winner(review)
     worst = max(moves, key=lambda m: m.loss)
-    if worst.loss < MISTAKE_LOSS:
+    # Losing a forced mate can be a blunder without costing much winning chance.
+    serious = any(m.grade in (Grade.MISTAKE, Grade.BLUNDER) for m in moves)
+    if worst.loss < MISTAKE_LOSS and not serious:
         return "A clean game. Neither side made a serious mistake."
     if winner is None:
         return f"The biggest swing was {_name(worst)}. {_first_text(worst)}"

@@ -21,7 +21,7 @@ from . import __version__
 from .annotate import annotated_pgn
 from .engine import EngineMissing, EnginePool, find_stockfish
 from .explain import Line
-from .imports import ImportFailed, games_in, recent_games
+from .imports import MAX_LISTED, ImportFailed, games_in, recent_games
 from .install import InstallError, install_stockfish
 from .jobs import Job, Jobs
 from .library import Library
@@ -255,10 +255,10 @@ def create_app(
     @app.post("/api/read")
     def read():
         """Lists the games in a PGN text so the user can pick one."""
-        games = games_in(_text("pgn"))
+        games = games_in(_text("pgn"), MAX_LISTED + 1)
         if not games:
             read_game(_text("pgn"))  # explains what is wrong with the text
-        return jsonify(games=games)
+        return jsonify(games=games[:MAX_LISTED], more=len(games) > MAX_LISTED)
 
     @app.post("/api/review")
     def review():

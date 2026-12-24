@@ -59,5 +59,6 @@ export function moveName(move) {
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 export function day(iso) {
-  return iso ? DAY.format(new Date(`${iso}T12:00:00`)) : "Date unknown";
+  const date = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? "Date unknown" : DAY.format(date);
 }
