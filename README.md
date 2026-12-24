@@ -31,7 +31,7 @@ Everything runs on your own computer. No account, no subscription, no limit on g
 Get it from the [latest release](https://github.com/aymarri/Explain-My-Move-/releases/latest). You do not need Python.
 
 - **Windows:** download `ExplainMyMove-windows.exe` and open it.
-- **macOS (Apple silicon) and Linux:** download the `.tar.gz` file, unpack it and run `ExplainMyMove`.
+- **macOS (Apple silicon) and Linux:** download `ExplainMyMove-macos.tar.gz` or `ExplainMyMove-linux.tar.gz`, unpack it and run `ExplainMyMove`.
 
 The app is not signed, so Windows or macOS may warn you the first time you open it.
 

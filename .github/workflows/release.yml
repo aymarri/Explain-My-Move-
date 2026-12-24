@@ -97,7 +97,7 @@ jobs:
             Reviews your chess games and explains why each move was good or bad.
 
             - **Windows:** download `ExplainMyMove-windows.exe` and open it.
-            - **macOS (Apple silicon) and Linux:** download the `.tar.gz` file, unpack it and run `ExplainMyMove`.
+            - **macOS (Apple silicon) and Linux:** download `ExplainMyMove-macos.tar.gz` or `ExplainMyMove-linux.tar.gz`, unpack it and run `ExplainMyMove`.
             - **Python 3.11.4 or newer:** download the `.whl` file and run `pip install` on it.
 
             The app is not signed, so Windows or macOS may warn you the first time. It offers to download Stockfish when it starts.
