@@ -14,15 +14,22 @@ Everything runs on your own computer. No account, no subscription, no limit on g
 ## What it does
 
 - **Reviews whole games.** Paste a PGN, open a file, or fetch your recent games from Lichess or Chess.com. Every move gets a grade and a reason, and each reason is drawn on the board.
+- **Sums up the game.** See where it turned, how accurate each player was, and the moments worth another look.
 - **Answers "what if?"** Drag any piece at any point to try your own idea and hear what is right or wrong with it.
 - **Turns your mistakes into practice.** Positions you got wrong come back as puzzles. Solve one and it returns after 1, 3, 7, 16 and then 35 days.
 - **Shows your habits.** Insights groups the mistakes from all your games and tells you which one to work on first.
 - **Speaks at two levels.** Beginner avoids jargon. Intermediate uses chess terms and scores.
 - **Exports** the review as an annotated PGN that opens in Lichess, ChessBase and other programs.
 
-| Practice | Insights |
+## A look around
+
+| The whole game at a glance | The best moves in any position |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/practice-dark.png"><img alt="A practice position from an earlier game" src="docs/images/practice-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/insights-dark.png"><img alt="Insights, which show where winning chances were lost" src="docs/images/insights-light.png"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/summary-dark.png"><img alt="A game summary with the turning point, both players' accuracy, a count of each grade and the key moments" src="docs/images/summary-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ideas-dark.png"><img alt="The three best moves in a position, each with its winning chances and a reason" src="docs/images/ideas-light.png"></picture> |
+| **Practice from your own mistakes** | **Insights across all your games** |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/practice-dark.png"><img alt="A solved practice position. Rad1 is the best move because it lines the rook up on the d-file" src="docs/images/practice-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/insights-dark.png"><img alt="Insights, with the habit that costs the most winning chances first" src="docs/images/insights-light.png"></picture> |
+
+The app follows your computer's light or dark setting, and so do these pictures.
 
 ## Install
 
@@ -124,7 +131,7 @@ Version 1 found more pins and free pieces because it reported them nearly everyw
 | `library.py`, `habits.py` | Saved games, insights and practice, in one SQLite file |
 | `server.py`, `web/` | The interface, served only to your own computer |
 
-[docs/design.md](docs/design.md) explains the reasons behind these choices.
+[docs/design.md](docs/design.md) explains the reasons behind these choices, and [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
 ## Development
 

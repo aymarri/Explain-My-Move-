@@ -1,7 +1,8 @@
 # Builds the app for people without Python and a package for people with it, then
 # publishes both as a release.
 #
-# To publish: set the new version in explain_my_move/__init__.py, then open
+# To publish: set the new version in explain_my_move/__init__.py, describe it in
+# CHANGELOG.md under a heading with that version, then open
 # Actions > Publish a release > Run workflow. The tag, title and notes are
 # filled in from that version. Untick "publish" to only try the build.
 name: Publish a release
@@ -77,6 +78,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -89,7 +91,13 @@ jobs:
             echo "::error::$TAG is already published. Raise the version in explain_my_move/__init__.py first."
             exit 1
           fi
-          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --latest --title "Explain My Move $VERSION" --notes "$NOTES"
+          NEWS=$(awk -v v="## $VERSION" '/^## / { on = ($0 == v); next } on' CHANGELOG.md)
+          if [ -z "$NEWS" ]; then
+            echo "::error::CHANGELOG.md has no notes for $VERSION."
+            exit 1
+          fi
+          printf '%s\n\n## What changed\n%s\n' "$NOTES" "$NEWS" > notes.md
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --latest --title "Explain My Move $VERSION" --notes-file notes.md
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
