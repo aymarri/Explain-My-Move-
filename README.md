@@ -13,13 +13,13 @@ Everything runs on your own computer. No account, no subscription, no limit on g
 
 ## What it does
 
-- **Reviews whole games.** Paste a PGN, open a file, or fetch your recent games from Lichess or Chess.com. Every move gets a grade and a reason, and each reason is drawn on the board.
+- **Reviews whole games.** Paste a PGN or a Lichess link, open a file, or fetch your recent games from Lichess or Chess.com. Every move gets a grade and a reason, and each reason is drawn on the board.
 - **Sums up the game.** See where it turned, how accurate each player was, and the moments worth another look.
-- **Answers "what if?"** Drag any piece at any point to try your own idea and hear what is right or wrong with it.
-- **Turns your mistakes into practice.** Positions you got wrong come back as puzzles. Solve one and it returns after 1, 3, 7, 16 and then 35 days.
-- **Shows your habits.** Insights groups the mistakes from all your games and tells you which one to work on first.
+- **Answers "what if?"** Drag any piece at any point to try your own idea and hear what is right or wrong with it. You can also set up a position by hand.
+- **Turns your mistakes into practice.** Positions you got wrong come back as puzzles. Solve one and it returns after 1, 3, 7, 16 and then 35 days. You can also go through the mistakes of a single game.
+- **Shows your habits.** Insights groups the mistakes from all your games and tells you which one to work on first. If your games have clock times, it also shows how your moves hold up as time runs out.
 - **Speaks at two levels.** Beginner avoids jargon. Intermediate uses chess terms and scores.
-- **Exports** the review as an annotated PGN that opens in Lichess, ChessBase and other programs.
+- **Keeps your games** on your computer, where you can search them. Any review, or all of them, can be saved as an annotated PGN that opens in Lichess, ChessBase and other programs.
 
 ## A look around
 
@@ -37,10 +37,12 @@ The app follows your computer's light or dark setting, and so do these pictures.
 
 Get it from the [latest release](https://github.com/aymarri/Explain-My-Move-/releases/latest). You do not need Python.
 
-- **Windows:** download `ExplainMyMove-windows.exe` and open it.
+- **Windows 10 and 11:** download `ExplainMyMove-Setup.exe` and open it. The app is then in your Start menu, with Stockfish included, and opens `.pgn` files. It needs no administrator rights.
 - **macOS (Apple silicon) and Linux:** download `ExplainMyMove-macos.tar.gz` or `ExplainMyMove-linux.tar.gz`, unpack it and run `ExplainMyMove`.
 
-The app is not signed, so Windows or macOS may warn you the first time you open it.
+The app is not signed, so Windows or macOS may warn you the first time you open it. In Windows, choose "More info" and then "Run anyway".
+
+If you cannot install programs, `ExplainMyMove-windows-portable.zip` holds the same Windows app. Unpack it and open `ExplainMyMove.exe`.
 
 ### Or install it with Python
 
@@ -62,11 +64,15 @@ pip install .
 explain-my-move
 ```
 
-The app opens in its own window, or in a browser tab if you have neither Edge nor Chrome, and stops when you close it. If your terminal cannot find `explain-my-move`, use `python -m explain_my_move`.
+The app opens in its own window, or in a browser tab where that is not possible, and stops when you close it. If your terminal cannot find `explain-my-move`, use `python -m explain_my_move`.
 
 If Stockfish is not on your computer yet, press the button to download it. The app fetches the official Stockfish 19 release and checks it against a known fingerprint before using it.
 
-To build the single-file app yourself, see [`packaging/ExplainMyMove.spec`](packaging/ExplainMyMove.spec).
+To build the app yourself, see [`packaging/ExplainMyMove.spec`](packaging/ExplainMyMove.spec), and [`packaging/ExplainMyMove.iss`](packaging/ExplainMyMove.iss) for the Windows installer.
+
+### What goes over the internet
+
+Reviews need no internet. The app only goes online to fetch games you ask for from Lichess or Chess.com, to download Stockfish if it is missing, and once a day to ask GitHub whether there is a newer version. That last one sends nothing about you or your games, and Settings can turn it off.
 
 ### Command line
 
@@ -86,9 +92,15 @@ explain-my-move move start e4
 |---|---|
 | Left, Right | Step through the game |
 | Home, End | First and last position |
+| Space | Play the game move by move, or pause |
 | N, P | Next and previous key moment |
+| B | Best moves in this position |
 | F | Turn the board around |
 | Esc | Leave your own line and go back to the game |
+| H | Hint, in Practice |
+| ? | Help, with what the grades mean |
+
+Hold the right mouse button to draw an arrow, or right click a square to circle it.
 
 ## Can you trust the explanations?
 
@@ -129,7 +141,9 @@ Version 1 found more pins and free pieces because it reported them nearly everyw
 | `explain.py` | Decides what mattered most about a move and says it |
 | `review.py` | Reviews a whole game and tells its story |
 | `library.py`, `habits.py` | Saved games, insights and practice, in one SQLite file |
+| `clock.py` | Works out from the clock times how long each move took |
 | `server.py`, `web/` | The interface, served only to your own computer |
+| `window.py`, `instance.py` | The window on Windows, and keeping it to one running copy |
 
 [docs/design.md](docs/design.md) explains the reasons behind these choices, and [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
 
@@ -153,7 +167,8 @@ This began as an OCR A-Level Computer Science project (H446). That version is ke
 
 Made by Ammar. Released under the [GNU GPL v3](LICENSE).
 
-- [Stockfish](https://stockfishchess.org) does the chess analysis (GPL v3). It is downloaded, not included.
+- [Stockfish](https://stockfishchess.org) does the chess analysis (GPL v3). The Windows app includes it with its source code. Elsewhere it is downloaded.
+- [pywebview](https://pywebview.flowrl.com) shows the window on Windows (BSD).
 - [python-chess](https://github.com/niklasf/python-chess) handles the rules of chess (GPL v3).
 - Chess pieces by [Colin M.L. Burnett](https://en.wikipedia.org/wiki/User:Cburnett) (GPL v2 or later).
 - Button icons follow [Lucide](https://lucide.dev) (ISC).

@@ -26,6 +26,7 @@ export class ReviewPage {
     this.list = el("div", { class: "moves" });
     this.progress = el("div", { class: "progress", hidden: true });
     const step = (label, sign, run) => button(icon(sign), run, { "aria-label": label, title: label });
+    this.key = button(el("span", {}, "Next key", el("span", { class: "extra" }, " moment")), () => this.nextKey(1), { class: "key", "aria-label": "Next key moment" });
     this.player = step("Play the moves", "play", () => this.#togglePlay());
     this.controls = el("div", { class: "controls" }, el(
       "div",
@@ -35,7 +36,7 @@ export class ReviewPage {
       this.player,
       step("Forward", "forward", () => this.step(1)),
       step("Last position", "last", () => this.go(this.moves.length)),
-      button(el("span", {}, "Next key", el("span", { class: "extra" }, " moment")), () => this.nextKey(1), { class: "key", "aria-label": "Next key moment" }),
+      this.key,
       button("Best moves", () => this.#showIdeas()),
       button("Flip", () => this.flip(), { title: "Turn the board around" }),
     ));
@@ -124,7 +125,7 @@ export class ReviewPage {
     this.total = 0;
     this.graph.node.hidden = true;
     this.list.hidden = true;
-    this.player.hidden = true;
+    this.player.hidden = this.key.hidden = true; // both need a game
     this.#ready(0);
     this.#judgeStart();
   }

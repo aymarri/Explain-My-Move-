@@ -101,6 +101,9 @@ class AppWindow:
         self._remember_size()
         dark = self._theme == "dark" or (self._theme == "system" and _windows_is_dark())
         webview.settings["ALLOW_DOWNLOADS"] = True
+        port = os.environ.get("EXPLAIN_MY_MOVE_DEBUG_PORT", "")
+        if port.isdigit():  # lets packaging/check_windows.py use the page
+            webview.settings["REMOTE_DEBUGGING_PORT"] = int(port)
         self._window = webview.create_window(
             TITLE,
             url,

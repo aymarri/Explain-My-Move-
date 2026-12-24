@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir out
           cp dist/ExplainMyMove-Setup.exe out/
-          (cd dist && 7z a -tzip -mx=9 ../out/ExplainMyMove-windows-portable.zip ExplainMyMove)
+          (cd dist && 7z a -tzip -mx=5 ../out/ExplainMyMove-windows-portable.zip ExplainMyMove)
           ls -l out
       - uses: actions/upload-artifact@v7
         with:
@@ -43,6 +43,21 @@ jobs:
           python -u packaging/check_windows.py dist/ExplainMyMove-Setup.exe pictures
         env:
           PYTHONUTF8: "1"
+      - name: Show the pictures in the log
+        if: always()
+        run: |
+          python - <<'PY'
+          import base64, io, pathlib
+          from PIL import Image
+          for f in sorted(pathlib.Path("pictures").glob("*.png")):
+              image = Image.open(f).convert("RGB")
+              image.thumbnail((1280, 1280))
+              data = io.BytesIO()
+              image.save(data, "JPEG", quality=70)
+              text = base64.b64encode(data.getvalue()).decode()
+              for i in range(0, len(text), 8000):
+                  print(f"PICTURE {f.stem} {text[i:i + 8000]}")
+          PY
       - uses: actions/upload-artifact@v7
         if: always()
         with:

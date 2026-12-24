@@ -1,6 +1,6 @@
 # Design notes
 
-Why version 2 works the way it does, and what was measured along the way.
+Why the app works the way it does, and what was measured along the way.
 
 ## What was wrong with version 1
 
@@ -58,17 +58,39 @@ Accuracy uses the published Lichess formula, with one change: a move costs only 
 
 Stockfish searches a fixed number of positions instead of a fixed time. Time makes the answer depend on the computer and on what else is running. With a fixed count the same game gets the same review every time, which also makes the tests reliable. Several engines run side by side, one thread each, because that keeps the results repeatable.
 
-The download comes from the official Stockfish release. Its SHA-256 fingerprint is written into `install.py`, so a changed file is refused before it is unpacked.
+The download comes from the official Stockfish release. Its SHA-256 fingerprint is written into `install.py`, so a changed file is refused before it is unpacked. The Windows installer is built with the same function, so the copy inside it has passed the same check.
 
 ## The interface
 
 Version 1 used Tkinter. Version 2 is a page served by the app to your own computer, because a board with arrows, dragging, keyboard control, dark mode and screen reader labels is what browsers are good at. There is no framework and no build step: the files in `web/` are what the browser runs.
 
+The colours are quiet on purpose: neutral surfaces, one green, and strong colour only where it means something. The loudest thing on the page is the mark next to a move. It is the sign a player would write on a score sheet, and it looks the same on the board, in the explanation, in the summary and in the help.
+
 A local server can be reached by any page open in the same browser, so it refuses requests with another site's address, accepts only JSON for changes, and listens only on `127.0.0.1`. Text from games is never inserted as HTML.
+
+## The Windows app
+
+Version 2 was one file that unpacked itself on every start and opened a page in Edge. Windows could not list it, `.pgn` files could not belong to it, and Stockfish, which is a terminal program, opened a terminal window for every copy that was started. Version 3 is installed.
+
+**The window** is drawn by WebView2, the part of Edge that comes with Windows for this purpose. The page is the same one every other system gets. Electron would bring a second browser of its own to do the same job. If the window has shown nothing after 25 seconds, the app uses the browser.
+
+**One copy.** The first copy holds a lock on a file in the data folder. Windows lets go of the lock if the app crashes, so it can never be left behind. A later start hands over its game and ends.
+
+**Trying it for real.** Most of this cannot be tested on another system, so `packaging/check_windows.py` runs on a Windows computer at GitHub for every change. It installs the app, reviews a game in the window, opens a `.pgn` file, starts the app twice, saves a game, updates and uninstalls. While it does that it looks for terminal windows a hundred times a second. It first starts Stockfish the old way, to prove that it would notice.
+
+## Clock times
+
+A mistake made with ten seconds left has another cure than one made with ten minutes left. When a game has clock times, Insights splits your moves by how much of the starting time was left. A mistake counts as played in a hurry if it took less than a hundredth of the starting time while more than a quarter was left, which is six seconds in a ten minute game. Games are compared by share and not by seconds, so blitz and long games can be read together.
+
+## What was left out
+
+Other review sites estimate a rating from a single game. One game says very little about strength, and nothing on the board can prove the number right or wrong, so the app does not show one.
 
 ## Practice
 
 Your own mistakes are better practice material than random puzzles, because they come from positions you actually reach. They return on a simple Leitner schedule: 1, 3, 7, 16 and 35 days, and back to the start after a wrong answer. Any move that keeps your winning chances is accepted, not only the engine's first choice. Positions that were already lost are skipped.
+
+Skipping a position, or playing the same mistake again, is not counted as an answer. The schedule should follow what you know, not where you clicked.
 
 ## Where the data comes from
 

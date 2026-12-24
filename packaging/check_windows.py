@@ -159,9 +159,7 @@ def main(setup: str, pictures: str) -> None:
     shots = Path(pictures)
     shots.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp())
-    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
-        f"--remote-debugging-port={DEBUG_PORT} --remote-allow-origins=*"
-    )
+    os.environ["EXPLAIN_MY_MOVE_DEBUG_PORT"] = str(DEBUG_PORT)
 
     print("Installing")
     subprocess.run(
@@ -170,10 +168,7 @@ def main(setup: str, pictures: str) -> None:
     )
     check("the app is installed", (APP / "ExplainMyMove.exe").is_file())
     check("it is in the Start menu", SHORTCUT.is_file())
-    check(
-        "Windows lists it under installed apps",
-        (registry_apps := installed_apps()) and TITLE in registry_apps,
-    )
+    check("Windows lists it under installed apps", TITLE in installed_apps())
     check(".pgn files belong to it", registry(r"Software\Classes\.pgn") == "ExplainMyMove.pgn")
     engine = next(APP.rglob("stockfish-windows-*.exe"))
 
@@ -194,7 +189,7 @@ def main(setup: str, pictures: str) -> None:
         started = time.monotonic()
         os.startfile(SHORTCUT)
         window = wait_for("the window opens", app_windows)[0]
-        browser = wait_for("the page answers", lambda: connect(playwright))
+        browser = wait_for("the page answers", lambda: connect(playwright), 40)
         page = browser.contexts[0].pages[0]
         expect(page.locator(".paste")).to_be_visible(timeout=30_000)
         print(f"  ready after {time.monotonic() - started:.1f} seconds")
@@ -282,7 +277,8 @@ def main(setup: str, pictures: str) -> None:
 def connect(playwright):
     try:
         browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{DEBUG_PORT}")
-    except Exception:
+    except Exception as error:
+        connect.problem = error
         return None
     return browser if browser.contexts and browser.contexts[0].pages else None
 
@@ -316,5 +312,7 @@ if __name__ == "__main__":
         main(*sys.argv[1:])
     except BaseException:
         picture(Path(sys.argv[2]), "failed")
+        print("Windows:", *windows().values(), sep="\n  ")
+        print("Last problem with the page:", getattr(connect, "problem", None))
         log_text()
         raise
