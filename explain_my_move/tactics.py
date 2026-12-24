@@ -82,7 +82,9 @@ def capture(before: chess.Board, move: chess.Move) -> Motif | None:
         return None
     victim = move.to_square
     if before.is_en_passant(move):
-        victim = chess.square(chess.square_file(move.to_square), chess.square_rank(move.from_square))
+        victim = chess.square(
+            chess.square_file(move.to_square), chess.square_rank(move.from_square)
+        )
     gain = exchange_value(before, move)
     undefended = not _can_recapture(before, move)
     given = _just_lost(before, move)
@@ -202,7 +204,9 @@ def discovered_attack(before: chess.Board, after: chess.Board, move: chess.Move)
             strike = _capture_move(with_turn(after, mine), slider, target)
             gain = exchange_value(with_turn(after, mine), strike) if strike else 0
             if gain > 0 and piece_type != chess.PAWN and (best is None or gain > best.gain):
-                best = Motif("discovered_attack", slider, (target,), gain, {"moved": move.to_square})
+                best = Motif(
+                    "discovered_attack", slider, (target,), gain, {"moved": move.to_square}
+                )
     return best
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import queue
 import shutil
@@ -44,7 +45,11 @@ def find_stockfish(chosen: str | None = None, folder: Path | None = None) -> str
     found = shutil.which("stockfish")
     if found:
         return found
-    for usual in ("/usr/games/stockfish", "/opt/homebrew/bin/stockfish", "/usr/local/bin/stockfish"):
+    for usual in (
+        "/usr/games/stockfish",
+        "/opt/homebrew/bin/stockfish",
+        "/usr/local/bin/stockfish",
+    ):
         if Path(usual).is_file():
             return usual
     return None
@@ -110,10 +115,8 @@ class Engine:
 
     def _discard(self) -> None:
         if self._process is not None:
-            try:
+            with contextlib.suppress(Exception):  # it may already be gone
                 self._process.close()
-            except Exception:  # the process is already gone
-                pass
             self._process = None
 
     def close(self) -> None:

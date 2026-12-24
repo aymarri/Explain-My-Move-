@@ -56,7 +56,14 @@ def weaknesses(before: chess.Board, move: chess.Move) -> list[Point]:
     """Positional points against a move."""
     after = before.copy(stack=False)
     after.push(move)
-    checks = (_gives_up_castling, _loosens_king, _undevelops, _early_queen, _moves_twice, _bad_pawns)
+    checks = (
+        _gives_up_castling,
+        _loosens_king,
+        _undevelops,
+        _early_queen,
+        _moves_twice,
+        _bad_pawns,
+    )
     found = [check(before, after, move) for check in checks]
     return [point for point in found if point]
 
@@ -315,8 +322,8 @@ def _outpost(before, after, move) -> Point | None:
     color = before.turn
     if before.piece_type_at(move.from_square) not in (chess.KNIGHT, chess.BISHOP):
         return None
-    if _rank_for(move.to_square, color) not in (4, 5, 6) or _in_opening(before) and (
-        _rank_for(move.to_square, color) == 4
+    if _rank_for(move.to_square, color) not in (4, 5, 6) or (
+        _in_opening(before) and (_rank_for(move.to_square, color) == 4)
     ):
         return None
     if not after.attackers(color, move.to_square) & _pawns(after, color):
@@ -333,7 +340,7 @@ def _outpost(before, after, move) -> Point | None:
     return Point(
         "outpost",
         "Outpost",
-        f"The {name} is guarded by a pawn on {square} and no enemy pawn can ever chase it away.",
+        f"On {square} the {name} is guarded by a pawn, and no enemy pawn can ever chase it away.",
         f"Establishes an outpost on {square}: protected by a pawn and out of reach of enemy pawns.",
         44,
         squares=(move.to_square,),
@@ -419,7 +426,6 @@ def _doubles_up(before, after, move) -> Point | None:
 
 
 def _active_king(before, after, move) -> Point | None:
-    color = before.turn
     if before.piece_type_at(move.from_square) != chess.KING or not is_endgame(before):
         return None
     if before.is_check() or before.is_castling(move):

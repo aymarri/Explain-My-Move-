@@ -109,5 +109,7 @@ class Jobs:
                 job.status = "failed"
             except Exception:
                 log.exception("Job %s failed", job.title)
-                job.error = "Something went wrong. The details are in the terminal window."
+                job.error = (
+                    "Something went wrong. The details are in app.log, in the app's data folder."
+                )
                 job.status = "failed"

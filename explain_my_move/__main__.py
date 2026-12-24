@@ -14,6 +14,7 @@ import threading
 import time
 import urllib.request
 import webbrowser
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import chess
@@ -91,8 +92,9 @@ def _open_app(args: argparse.Namespace) -> int:
 
     from .server import create_app
 
-    logging.getLogger("werkzeug").setLevel(logging.ERROR)
-    app = create_app()
+    folder = data_folder()
+    _log_problems(folder / "app.log")
+    app = create_app(folder)
     port = args.port if _is_free(args.port) else 0
     server = make_server("127.0.0.1", port, app, threaded=True)
     url = f"http://127.0.0.1:{server.server_port}/"
@@ -111,6 +113,14 @@ def _open_app(args: argparse.Namespace) -> int:
         parts["engines"].close()
         parts["library"].close()
     return 0
+
+
+def _log_problems(file: Path) -> None:
+    """The packaged app has no terminal, so problems are written to a small file."""
+    handler = RotatingFileHandler(file, maxBytes=200_000, backupCount=1, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=logging.WARNING, handlers=[handler])
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)
 
 
 def _already_running(url: str) -> bool:

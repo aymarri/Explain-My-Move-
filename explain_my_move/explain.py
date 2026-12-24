@@ -30,7 +30,6 @@ from .exchange import (
 )
 from .points import (
     BAD,
-    GOOD,
     INFO,
     Point,
     join_words,
@@ -104,7 +103,7 @@ def explain(
     if best_move and best_move != move:
         result.better_move = before.san(best_move)
         result.better_line = san_line(before, best.moves)
-        result.better_points = _why_better(before, best, played, result.points)
+        result.better_points = _why_better(before, move, best, played, result.points)
     return result
 
 
@@ -113,22 +112,27 @@ _VAGUE = {"misses_idea", "helps_opponent", "passive", "slow"}
 
 
 def _why_better(
-    before: chess.Board, best: Line, played: Line, wrong: list[Point]
+    before: chess.Board, move: chess.Move, best: Line, played: Line, wrong: list[Point]
 ) -> list[Point]:
     """Reasons for the best move, without repeating what was said about the played one."""
     best_move = best.moves[0]
     said = " ".join(p.beginner for p in wrong)
     reasons = merits(before, best_move, _after_first(best))
-    reasons = [r for r in reasons if r.beginner not in said][:2]
+    reasons = [r for r in reasons if r.beginner not in said]
+    # Something both moves do is not what makes one better, so it comes last.
+    shared = {p.kind for p in merits(before, move, played)}
+    reasons = sorted(reasons, key=lambda r: r.kind in shared)[:2]
     if not reasons or reasons[0].kind != "quiet":
         return reasons
     # A quiet move is often best because of what it prevents.
     if not played.moves or not wrong or wrong[0].kind in _VAGUE:
         return reasons
-    if wrong[0].kind.startswith("misses_"):
-        return reasons  # the opponent's reply was not the problem
-    after = _push(before, best_move)
     reply = played.moves[0]
+    if wrong[0].arrows[:1] != ((reply.from_square, reply.to_square),):
+        return reasons  # the opponent's reply was not the problem
+    if reply.to_square == move.to_square:
+        return reasons  # it took the piece that moved, so it means nothing after another move
+    after = _push(before, best_move)
     if not after.is_legal(reply):
         return reasons
     name = after.san(reply)
@@ -278,7 +282,7 @@ def _checkmate(after: chess.Board, move: chess.Move) -> Point:
     around = chess.SquareSet(chess.BB_KING_ATTACKS[king])
     piece_type = after.piece_type_at(move.to_square)
     detail = f"The king on {chess.square_name(king)} is attacked and has nowhere to go."
-    if piece_type == chess.KNIGHT and len(after.checkers()) == 1 and around <= chess.SquareSet(own):
+    if piece_type == chess.KNIGHT and len(after.checkers()) == 1 and around.issubset(own):
         detail = f"A smothered mate: {loser}'s own pieces block every escape square."
     elif (
         piece_type in (chess.ROOK, chess.QUEEN)
@@ -326,7 +330,7 @@ def _describe_motif(
     `total` is the material the whole engine line wins, which stops a capture
     from being praised when the opponent wins everything back elsewhere.
     """
-    me, enemy = before.turn, not before.turn
+    enemy = not before.turn
     arrows = tuple((motif.by, t) for t in motif.targets)
     kind = motif.kind
 
@@ -472,9 +476,7 @@ def _target_name(board: chess.Board, square: chess.Square) -> str:
     return "king" if board.piece_type_at(square) == chess.KING else piece_at(board, square)
 
 
-def _wins_material(
-    before: chess.Board, move: chess.Move, motif: Motif, total: int
-) -> Point | None:
+def _wins_material(before: chess.Board, move: chess.Move, motif: Motif, total: int) -> Point | None:
     victim = motif.targets[0]
     taken = chess.piece_name(motif.extra["taken"])
     where = chess.square_name(victim)
@@ -667,7 +669,9 @@ def _defends(before: chess.Board, after: chess.Board, move: chess.Move) -> list[
     freed = [
         s
         for s in chess.SquareSet(before.occupied_co[me] & ~before.pawns & ~before.kings)
-        if s != moved and before.is_pinned(me, s) and after.color_at(s) == me
+        if s != moved
+        and before.is_pinned(me, s)
+        and after.color_at(s) == me
         and not after.is_pinned(me, s)
     ]
     if freed:
@@ -710,7 +714,7 @@ def _attacks(before: chess.Board, after: chess.Board, move: chess.Move) -> list[
     counter = max(replies.values(), default=0)
     fresh = {s: g for s, g in new.items() if g > old.get(s, 0) and g >= counter}
     ranked = sorted(fresh, key=lambda s: (fresh[s], worth(after.piece_type_at(s))), reverse=True)
-    if not ranked or len(ranked) == 1 and fresh[ranked[0]] == counter:
+    if not ranked or (len(ranked) == 1 and fresh[ranked[0]] == counter):
         return []
 
     def attacker_of(square: chess.Square) -> chess.Square:
@@ -945,7 +949,7 @@ def _loses_material(
     steps: int,
 ) -> Point:
     """Finds out how the opponent wins material and says so."""
-    me, enemy = before.turn, not before.turn
+    enemy = not before.turn
     reply = played.moves[0]
     weight = 68 + min(20, 3 * cost)
 
@@ -959,16 +963,33 @@ def _loses_material(
     line = san_line(after, played.moves, limit=max(1, steps - 1))
     first = line[0]
     amount = material_words(cost)
+    capture = _biggest_capture(after, played.moves[:steps], enemy)
+    detail = f" The key capture is {capture}." if capture and capture != first else ""
     return Point(
         "loses_material",
         "Loses material",
-        f"After {first}, {side(enemy)} wins {amount} within a few moves.",
+        f"After {first}, {side(enemy)} wins {amount} within a few moves.{detail}",
         f"Loses {amount} to {' '.join(line)}.",
         weight,
         BAD,
         squares=(reply.to_square,),
         arrows=((reply.from_square, reply.to_square),),
     )
+
+
+def _biggest_capture(board: chess.Board, line, color: chess.Color) -> str | None:
+    """The capture in a line that takes the most valuable piece for `color`."""
+    view = board.copy(stack=False)
+    best, best_value = None, 0
+    for move in line:
+        if not view.is_legal(move):
+            break
+        if view.turn == color and view.is_capture(move):
+            value = VALUE[captured_piece(view, move)]
+            if value > best_value:
+                best, best_value = view.san(move), value
+        view.push(move)
+    return best
 
 
 def _loses_piece(
@@ -978,7 +999,9 @@ def _loses_piece(
     me, enemy = before.turn, not before.turn
     victim = reply.to_square
     if after.is_en_passant(reply):
-        victim = chess.square(chess.square_file(reply.to_square), chess.square_rank(reply.from_square))
+        victim = chess.square(
+            chess.square_file(reply.to_square), chess.square_rank(reply.from_square)
+        )
     what = piece_at(after, victim)
     name = piece_name(after, victim)
     san = after.san(reply)
@@ -1116,9 +1139,7 @@ def _allows_tactic(after: chess.Board, played: Line, weight: int) -> Point | Non
     )
 
 
-def _misses_win(
-    before: chess.Board, move: chess.Move, best: Line, could_have: int
-) -> Point | None:
+def _misses_win(before: chess.Board, move: chess.Move, best: Line, could_have: int) -> Point | None:
     """The best move won something and the played move did not."""
     best_move = best.moves[0]
     reasons = merits(before, best_move, _after_first(best))
@@ -1200,7 +1221,7 @@ def _slow_problem(
     strong reply. Whichever is the bigger idea is the one worth telling.
     """
     enemy = after.turn
-    missed = _strongest_idea(before, best)
+    missed = _strongest_idea(before, best, {p.kind for p in merits(before, move, played)})
     takes_back = before.is_capture(move) and any(
         reply.to_square == move.to_square for reply in played.moves[:1]
     )
@@ -1267,11 +1288,11 @@ def _slow_problem(
 _NOT_IDEAS = {"recapture", "trade", "captures", "quiet", "prepares", "answers_check", "plain_check"}
 
 
-def _strongest_idea(board: chess.Board, line: Line) -> Point | None:
+def _strongest_idea(board: chess.Board, line: Line, ignore: set[str] = frozenset()) -> Point | None:
     if not line.moves:
         return None
     ideas = merits(board, line.moves[0], _after_first(line))
-    ideas = [p for p in ideas if p.kind not in _NOT_IDEAS and p.weight >= 28]
+    ideas = [p for p in ideas if p.kind not in _NOT_IDEAS | ignore and p.weight >= 28]
     return ideas[0] if ideas else None
 
 

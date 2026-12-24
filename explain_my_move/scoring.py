@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 import chess
 import chess.engine
@@ -115,7 +115,7 @@ def win_chance(centipawns: float) -> float:
     return 50 + 50 * (2 / (1 + math.exp(-0.00368208 * centipawns)) - 1)
 
 
-class Grade(str, Enum):
+class Grade(StrEnum):
     """How good a move was. The value is the name shown to the user."""
 
     BRILLIANT = "Brilliant"

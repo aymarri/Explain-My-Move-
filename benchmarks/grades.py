@@ -18,7 +18,7 @@ import chess
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from explain_my_move.scoring import Score, grade_by_loss  # noqa: E402
+from explain_my_move.scoring import Score, grade_by_loss
 
 MOVE = re.compile(r"[a-hNBRQKO][^\s{}?!]*?([?!]{0,2}) \{ [^}]*?\[%eval (#?-?[\d.]+)\]")
 

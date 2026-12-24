@@ -169,6 +169,8 @@ def _refine(
     """Adds the grades that depend on more than the score."""
     if before.legal_moves.count() == 1:
         return Grade.FORCED
+    if after.is_checkmate():
+        return Grade.BEST  # some short mates are in the opening list too
     if loss < MISTAKE_LOSS and in_book(after):
         return Grade.BOOK
     if grade not in (Grade.BEST, Grade.EXCELLENT):

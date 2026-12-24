@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "explain-my-move"
+description = "Reviews chess games and explains why each move was good or bad."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Ammar" }]
+requires-python = ">=3.11.4"
+dependencies = ["chess>=2,<3", "flask>=3.1,<4"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.9", "playwright>=1.50"]
+
+[project.scripts]
+explain-my-move = "explain_my_move.__main__:main"
+
+[project.urls]
+Source = "https://github.com/aymarri/Explain-My-Move-"
+
+[tool.setuptools]
+packages = [
+    "explain_my_move",
+    "explain_my_move.data",
+    "explain_my_move.web",
+    "explain_my_move.web.js",
+]
+
+[tool.setuptools.dynamic]
+version = { attr = "explain_my_move.__version__" }
+
+[tool.setuptools.package-data]
+"*" = ["*.tsv", "*.html", "*.css", "*.svg", "*.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = [
+    "E501",    # the formatter handles line length where it can
+    "RUF001",  # typographic characters in text shown to the user are fine
+    "RUF012",
+    "SIM102",  # nested ifs often read better than one long condition
+    "SIM905",  # splitting a string of moves is easier to read than a list
+    "B905",    # pairing a list with a shorter one is done on purpose
+]

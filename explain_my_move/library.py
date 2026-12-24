@@ -186,10 +186,13 @@ class Library:
 
     def insights(self) -> dict:
         """What the user's own games have in common."""
-        games = [dict(r) for r in self._all(
-            "SELECT id, played, white, black, result, opening, side, white_accuracy, "
-            "black_accuracy FROM games WHERE side IS NOT NULL ORDER BY played, id"
-        )]
+        games = [
+            dict(r)
+            for r in self._all(
+                "SELECT id, played, white, black, result, opening, side, white_accuracy, "
+                "black_accuracy FROM games WHERE side IS NOT NULL ORDER BY played, id"
+            )
+        ]
         total = self._all("SELECT COUNT(*) AS n FROM games")[0]["n"]
         if not games:
             return {"games": 0, "saved": total}
