@@ -263,8 +263,13 @@ main { max-width: 1320px; margin: 0 auto; padding: 0.5rem 1.5rem 3rem; }
 .eval.flipped span { inset: auto 0 4px; }
 .eval.flipped.white-ahead span { inset: 4px 0 auto; }
 
-.controls { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.5rem 0 0.6rem 38px; }
-.controls button { min-width: 2.6rem; padding-inline: 0.7rem; }
+.controls { container-type: inline-size; padding: 0.5rem 0 0.6rem 38px; }
+.controls > div { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.controls button { min-width: 2.5rem; padding-inline: 0.65rem; white-space: nowrap; }
+@container (max-width: 515px) {
+  .controls .extra { display: none; }
+  .controls button { min-width: 2.2rem; padding-inline: 0.5rem; font-size: 0.88rem; }
+}
 
 .graph { padding-left: 38px; }
 .graph figcaption { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.25rem; font-size: 0.85rem; font-weight: 600; }

@@ -1,0 +1,50 @@
+# Builds the app for people without Python. Runs when a version tag such as
+# v2.0.0 is pushed, and can be started by hand to try a build.
+name: Build the app
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, file: ExplainMyMove.exe, name: ExplainMyMove-windows.exe }
+          - { os: macos-latest, file: ExplainMyMove, name: ExplainMyMove-macos }
+          - { os: ubuntu-latest, file: ExplainMyMove, name: ExplainMyMove-linux }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install . pyinstaller
+      - run: pyinstaller packaging/ExplainMyMove.spec
+      - run: mv dist/${{ matrix.file }} dist/${{ matrix.name }}
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.name }}
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}

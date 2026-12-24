@@ -24,17 +24,17 @@ export class ReviewPage {
     this.list = el("div", { class: "moves" });
     this.progress = el("div", { class: "progress", hidden: true });
     const step = (label, sign, run) => button(sign, run, { "aria-label": label, title: label });
-    this.controls = el(
+    this.controls = el("div", { class: "controls" }, el(
       "div",
-      { class: "controls" },
+      {},
       step("First position", "⏮", () => this.go(0)),
       step("Back", "◀", () => this.step(-1)),
       step("Forward", "▶", () => this.step(1)),
       step("Last position", "⏭", () => this.go(this.moves.length)),
-      button("Next key moment", () => this.nextKey(1), { class: "key" }),
+      button(el("span", {}, "Next key", el("span", { class: "extra" }, " moment")), () => this.nextKey(1), { class: "key", "aria-label": "Next key moment" }),
       button("Best moves", () => this.#showIdeas()),
       button("Flip", () => this.flip(), { title: "Turn the board around" }),
-    );
+    ));
     this.top = el("div", { class: "seat" });
     this.bottom = el("div", { class: "seat" });
     this.node = el(
