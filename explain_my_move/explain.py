@@ -125,6 +125,8 @@ def _why_better(
     # A quiet move is often best because of what it prevents.
     if not played.moves or not wrong or wrong[0].kind in _VAGUE:
         return reasons
+    if wrong[0].kind.startswith("misses_"):
+        return reasons  # the opponent's reply was not the problem
     after = _push(before, best_move)
     reply = played.moves[0]
     if not after.is_legal(reply):
@@ -182,6 +184,9 @@ def merits(
         points.append(_forced_mate(before, move, mate, after_line))
 
     motifs = find_motifs(before, move)
+    offer = _quiet_sacrifice(before, after, move, after_line)
+    if offer:
+        motifs.append(offer)
     total, _ = settled_material(before, [move, *after_line.moves], me)
     for motif in motifs:
         point = _describe_motif(before, after, move, motif, total, after_line)
@@ -551,6 +556,19 @@ def _trade(before: chess.Board, move: chess.Move, motif: Motif) -> Point | None:
     return Point("trade", label, beginner, intermediate, weight, squares=motif.targets)
 
 
+def _quiet_sacrifice(
+    before: chess.Board, after: chess.Board, move: chess.Move, line: Line
+) -> Motif | None:
+    """A piece put where it can be taken, without capturing anything, that still works."""
+    if before.is_capture(move) or line.score.win_chance(before.turn) < 50:
+        return None
+    offered = winnable(after, after.turn).get(move.to_square, 0)
+    if offered < 2 or offered <= winnable(before, after.turn).get(move.from_square, 0):
+        return None
+    using = after.piece_type_at(move.to_square)
+    return Motif("sacrifice", move.to_square, (move.to_square,), -offered, {"with": using})
+
+
 def _sacrifice(
     before: chess.Board, move: chess.Move, motif: Motif, total: int, line: Line
 ) -> Point | None:
@@ -570,7 +588,13 @@ def _sacrifice(
         beginner += " It wins back more than it gives."
         intermediate += " The material comes back with interest."
     return Point(
-        "sacrifice", "Sacrifice", beginner, intermediate, 86, squares=(move.to_square,)
+        "sacrifice",
+        "Sacrifice",
+        beginner,
+        intermediate,
+        # Before "leads to mate", because giving up the piece is the surprising part.
+        97 if line.score.mate_for(me) else 86,
+        squares=(move.to_square,),
     )
 
 
@@ -831,6 +855,8 @@ def problems(before: chess.Board, move: chess.Move, best: Line, played: Line) ->
             points.append(missed)
 
     points += _ignores_mate_threat(before, after, move, points)
+    if move.promotion and move.promotion != chess.QUEEN:
+        points.append(_underpromotes(move))
     if not points or max(p.weight for p in points) < 60:
         points += [_as_problem(p, after, played) for p in strategy.damage(after, played.moves, me)]
         points += strategy.weaknesses(before, move)
@@ -838,6 +864,19 @@ def problems(before: chess.Board, move: chess.Move, best: Line, played: Line) ->
     if not points:
         points = _slow_problem(before, after, move, best, played)
     return points
+
+
+def _underpromotes(move: chess.Move) -> Point:
+    name = chess.piece_name(move.promotion)
+    return Point(
+        "underpromotes",
+        f"Only a {name}",
+        f"Turns the pawn into a {name}. A queen is worth much more and was just as possible.",
+        f"Underpromotes to a {name} without a reason.",
+        85,
+        BAD,
+        squares=(move.to_square,),
+    )
 
 
 def _as_problem(point: Point, after: chess.Board, played: Line) -> Point:

@@ -371,12 +371,39 @@ def create_app(
         before = read_position(_text("fen"))
         return jsonify(_judge(before, _move(before, body)).to_dict())
 
+    @app.post("/api/line")
+    def line():
+        """Turns moves in notation into positions, so a line can be played through."""
+        board = read_position(_text("fen"))
+        names = _body().get("moves")
+        if not isinstance(names, list) or len(names) > 40:
+            abort(400, "The line could not be read.")
+        steps = []
+        for name in names:
+            number, color = board.fullmove_number, "white" if board.turn else "black"
+            move = _move(board, {"move": name})
+            san = board.san_and_push(move)
+            steps.append(
+                {
+                    "number": number,
+                    "color": color,
+                    "san": san,
+                    "uci": move.uci(),
+                    "fen_after": board.fen(),
+                }
+            )
+        return jsonify(moves=steps)
+
     @app.post("/api/ideas")
     def ideas():
         """The engine's three best moves, each with its reasons."""
         board = read_position(_text("fen"))
         lines = engines.look([board], settings["depth"])[0]
-        return jsonify(score=lines[0].score.to_dict(), ideas=ideas_for(board, lines))
+        return jsonify(
+            turn="white" if board.turn else "black",
+            score=lines[0].score.to_dict(),
+            ideas=ideas_for(board, lines),
+        )
 
     # Practice
 

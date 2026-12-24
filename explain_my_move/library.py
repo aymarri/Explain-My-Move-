@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS moves (
     side TEXT NOT NULL,
     number INTEGER NOT NULL,
     san TEXT NOT NULL,
+    best TEXT,
     fen TEXT NOT NULL,
     phase TEXT NOT NULL,
     grade TEXT NOT NULL,
@@ -128,7 +129,7 @@ class Library:
             ).fetchone()["id"]
             self._db.execute("DELETE FROM moves WHERE game_id = ?", (game_id,))
             self._db.executemany(
-                "INSERT INTO moves VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO moves VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [_move_row(game_id, move) for move in moves],
             )
         return game_id
@@ -299,6 +300,7 @@ def _move_row(game_id: int, move: dict) -> tuple:
         move["color"],
         move["number"],
         move["san"],
+        move["best_uci"],
         move["fen_before"],
         move["phase"],
         move["grade"],

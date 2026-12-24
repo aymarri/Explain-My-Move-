@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Explain My Move</title>
+    <link rel="icon" href="/web/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/web/app.css" />
+    <script type="module" src="/web/js/main.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <a class="brand" href="#/new">
+        <svg aria-hidden="true"><use href="/web/pieces.svg#wN"></use></svg>
+        Explain My Move
+      </a>
+      <nav aria-label="Main">
+        <a href="#/new" data-page="new">New review</a>
+        <a href="#/games" data-page="games">My games</a>
+        <a href="#/practice" data-page="practice">Practice <span id="due" class="count" hidden></span></a>
+        <a href="#/insights" data-page="insights">Insights</a>
+      </nav>
+      <button id="open-settings" class="quiet" type="button">Settings</button>
+    </header>
+    <div id="notice" role="alert" hidden></div>
+    <div id="setup" hidden></div>
+    <main id="main" tabindex="-1"></main>
+    <dialog id="settings"></dialog>
+    <noscript>This app needs JavaScript.</noscript>
+  </body>
+</html>

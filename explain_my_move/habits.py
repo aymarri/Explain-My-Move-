@@ -43,7 +43,7 @@ HABITS = (
         "Missing your own chances",
         "When your opponent has just moved, ask what that move left undefended. Look at checks, "
         "captures and threats before quieter moves.",
-        frozenset(),
+        frozenset({"underpromotes"}),
     ),
     Habit(
         "checkmates",
